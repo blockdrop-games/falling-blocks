@@ -234,3 +234,81 @@ test('random play by two keeps the field valid and never gets stuck', () => {
     assert.ok(g.over || locks > 50);
   }
 });
+
+// Two boards: rows sent to the other player
+
+// Clears `lines` lines at once with an upright I in the last column.
+function clearLines(g, lines) {
+  for (let y = ROWS - lines; y < ROWS; y++) g.board[y] = Array(COLS).fill('J').fill(null, 9);
+  put(g, 'I', 5, 5);
+  g.players[0].rotate(1);
+  while (g.players[0].move(1));
+  g.players[0].hardDrop();
+}
+
+test('1, 2, 3 and 4 lines send 0, 1, 2 and 4 rows', () => {
+  const sent = [1, 2, 3, 4].map((lines) => {
+    const g = new Game();
+    let rows = 0;
+    g.onAttack = (n) => { rows += n; };
+    clearLines(g, lines);
+    assert.equal(g.lines, lines);
+    return rows;
+  });
+  assert.deepEqual(sent, [0, 1, 2, 4]);
+});
+
+test('incoming rows push the stack up when a piece lands, with one shared gap', () => {
+  const g = new Game();
+  g.board[ROWS - 1][0] = 'T';
+  g.incoming = 3;
+  put(g, 'O', 4);
+  g.players[0].hardDrop();
+  assert.equal(g.incoming, 0);
+  assert.equal(g.board.length, ROWS);
+  assert.equal(g.board[ROWS - 4][0], 'T');
+  const gaps = g.board.slice(-3).map((row) => {
+    assert.equal(row.filter((c) => c === 'X').length, COLS - 1);
+    return row.indexOf(null);
+  });
+  assert.equal(new Set(gaps).size, 1);
+  assert.equal(g.over, false);
+});
+
+test('a clear cancels incoming rows before it sends any', () => {
+  const g = new Game();
+  let rows = 0;
+  g.onAttack = (n) => { rows += n; };
+  g.incoming = 3;
+  clearLines(g, 3);
+  assert.deepEqual([g.incoming, rows], [1, 0]);
+  clearLines(g, 4);
+  assert.deepEqual([g.incoming, rows], [0, 3]);
+});
+
+test('rows that push the stack over the top end the game', () => {
+  const g = new Game();
+  for (let y = 4; y < ROWS; y++) g.board[y][0] = 'J';
+  g.incoming = 6;
+  put(g, 'O', 5);
+  g.players[0].hardDrop();
+  assert.equal(g.over, true);
+});
+
+test('incoming rows do not change the order of the pieces', () => {
+  const numbers = Array.from({ length: 500 }, Math.random);
+  const play = (incoming) => {
+    let i = 0;
+    const g = new Game({ random: () => numbers[i++] });
+    const types = [];
+    for (let n = 0; n < 40; n++) {
+      types.push(g.players[0].piece.type);
+      g.incoming = incoming;
+      g.players[0].hardDrop();
+      g.board.forEach((row) => row.fill(null));
+      g.over = false;
+    }
+    return types.join('');
+  };
+  assert.equal(play(0), play(2));
+});

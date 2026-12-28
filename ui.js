@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const { Game, ROWS, HIDDEN, toMatrix } = Blocks;
-  const COLORS = { I: '#35c4dc', J: '#4a78e8', L: '#f08a35', O: '#f2c230', S: '#52bd5a', T: '#a862dc', Z: '#e5484d' };
+  const COLORS = { I: '#35c4dc', J: '#4a78e8', L: '#f08a35', O: '#f2c230', S: '#52bd5a', T: '#a862dc', Z: '#e5484d', X: '#7b8499' }; // X: rows from the other player
   const CELL = 72; // canvas px; the page scales the canvas
   const GAP = 1; // columns between two boards
   const REPEAT_DELAY = 160; // ms a side key is held before it repeats
@@ -87,6 +87,11 @@
       if (type) block(ctx, x * CELL, (y - HIDDEN) * CELL, CELL, COLORS[type]);
     }));
     if (state === 'ready') return;
+
+    // A red bar as high as the rows about to come in.
+    const warning = Math.min(game.incoming, ROWS - HIDDEN) * CELL;
+    ctx.fillStyle = '#ff4d4f';
+    ctx.fillRect(0, board.height - warning, 14, warning);
 
     ctx.font = '700 44px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = 'center';
@@ -196,6 +201,11 @@
     }
     players = games.flatMap((game) => game.players);
     for (const game of games) game.onLock = (lines) => music.landed(lines);
+    if (mode === 'versus') {
+      const [a, b] = games;
+      a.onAttack = (rows) => { b.incoming += rows; };
+      b.onAttack = (rows) => { a.incoming += rows; };
+    }
     document.body.classList.toggle('two', players.length === 2);
     document.body.classList.toggle('versus', mode === 'versus');
     const cols = totalCols();

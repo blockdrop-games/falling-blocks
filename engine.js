@@ -10,6 +10,7 @@
   const MAX_LOCK_RESETS = 15; // moves that may restart that delay, per row reached
   const SOFT_DROP_MS = 40;
   const LINE_SCORES = [0, 100, 300, 500, 800];
+  const ATTACK = [0, 0, 1, 2, 4]; // rows sent to the other board, by lines cleared at once
 
   const SHAPES = {
     I: ['....', 'XXXX', '....', '....'],
@@ -226,6 +227,8 @@
       this.score = 0;
       this.lines = 0;
       this.over = false;
+      this.incoming = 0; // rows sent by the other board, not yet in this one
+      this.onAttack = null; // called with the number of rows to send to the other board
       this.onLock = null; // called with the number of lines cleared when a piece locks
       this.players = Array.from({ length: players }, (_, i) => new Player(this, i));
       this.players.forEach((p) => p.spawn());
@@ -265,7 +268,26 @@
       this.lines += full.length;
       if (full.length) this.players.forEach((p) => { if (p !== player) p.followStack(full); });
       if (this.onLock) this.onLock(full.length);
-      return true;
+      if (full.length) this.attack(ATTACK[full.length]);
+      else this.raise();
+      return !this.over;
+    }
+
+    // Cleared lines first cancel rows on their way here; the rest goes to the other board.
+    attack(rows) {
+      const cancelled = Math.min(rows, this.incoming);
+      this.incoming -= cancelled;
+      if (rows > cancelled && this.onAttack) this.onAttack(rows - cancelled);
+    }
+
+    // Pushes the stack up by the incoming rows, which share one gap. The gap does not use
+    // this.random: that would change the order of the pieces.
+    raise() {
+      const gap = Math.floor(Math.random() * this.cols);
+      for (; this.incoming > 0 && !this.over; this.incoming--) {
+        if (this.board.shift().some(Boolean)) this.over = true;
+        this.board.push(Array(this.cols).fill('X').fill(null, gap, gap + 1));
+      }
     }
 
     update(ms) {

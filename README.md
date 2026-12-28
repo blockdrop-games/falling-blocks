@@ -28,6 +28,10 @@ them show whose they are.
 **Two boards:** each player has a board and a score, side by side in the same window. Both get the
 same blocks in the same order. The last one still playing wins.
 
+Clearing 2, 3 or 4 lines at once sends 1, 2 or 4 grey rows to the other board. A red bar at the
+side of a board shows rows on their way. Clearing 2 or more lines cancels them; otherwise they push
+the stack up when a block lands without clearing a line.
+
 The keys are the same in both games:
 
 | Action | Player 1 | Player 2 |
