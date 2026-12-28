@@ -14,6 +14,7 @@ A Tetris game that runs in the browser. There is nothing to install or build.
 | C or Shift | Hold |
 | P or Esc | Pause |
 | R | Restart |
+| M | Music on or off |
 
 The level goes up every 10 lines and the pieces fall faster. The browser remembers the best score.
 
@@ -21,4 +22,5 @@ The level goes up every 10 lines and the pieces fall faster. The browser remembe
 
 - `engine.js`: the rules (pieces, rotation, scoring, levels)
 - `ui.js`: drawing, keyboard and game loop
-- `engine.test.js`: tests of the rules, run with `node --test` (Node 18 or later)
+- `music.js`: the music, the folk song "Korobeiniki", synthesized in the browser (no audio files)
+- `engine.test.js`, `music.test.js`: tests, run with `node --test` (Node 18 or later)

@@ -6,12 +6,14 @@
   const REPEAT_DELAY = 160; // ms a side key is held before it repeats
   const REPEAT_MS = 40;
   const BEST_KEY = 'tetris.best';
+  const MUTED_KEY = 'tetris.muted';
 
   const $ = (id) => document.getElementById(id);
   const board = $('board');
   const ctx = board.getContext('2d');
   const CELL = board.width / COLS;
 
+  const music = new Music();
   let game = new Game();
   let state = 'ready'; // ready, playing, paused, over
   let best = 0;
@@ -20,7 +22,16 @@
   let repeatTimer = 0;
 
   // Storage can be blocked by browser settings; the game works without it.
-  try { best = Number(localStorage.getItem(BEST_KEY)) || 0; } catch {}
+  try {
+    best = Number(localStorage.getItem(BEST_KEY)) || 0;
+    setMuted(localStorage.getItem(MUTED_KEY) === '1');
+  } catch {}
+
+  function setMuted(muted) {
+    music.setMuted(muted);
+    $('music').textContent = `Music: ${muted ? 'off' : 'on'}`;
+    try { localStorage.setItem(MUTED_KEY, muted ? '1' : '0'); } catch {}
+  }
 
   function block(c, x, y, size, color) {
     const edge = size * 0.1;
@@ -106,12 +117,15 @@
   function start() {
     saveBest();
     game = new Game();
+    music.level = 1;
+    music.start();
     resume();
   }
 
   function resume() {
     releaseKeys();
     state = 'playing';
+    music.resume();
     $('overlay').hidden = true;
     $('play').blur(); // otherwise Space would press the button again
   }
@@ -119,6 +133,7 @@
   function pause() {
     if (state !== 'playing') return;
     state = 'paused';
+    music.pause();
     releaseKeys();
     show('Paused', 'Press P or Enter to continue', 'Continue');
   }
@@ -151,6 +166,7 @@
     if (e.ctrlKey || e.altKey || e.metaKey) return; // leave browser shortcuts alone
     const action = {
       Enter: primary,
+      KeyM: () => setMuted(!music.muted),
       KeyR: () => { if (state !== 'ready') start(); },
       KeyP: () => (state === 'paused' ? resume() : pause()),
       Escape: () => (state === 'paused' ? resume() : pause()),
@@ -183,8 +199,10 @@
         }
       }
       game.update(ms);
+      music.level = game.level;
       if (game.over) {
         state = 'over';
+        music.stop();
         const record = game.score > best;
         saveBest();
         show('Game over', `${record ? 'New best' : 'Score'}: ${game.score.toLocaleString()}`, 'Play again');
