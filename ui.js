@@ -242,6 +242,13 @@
     touch = null;
   }
 
+  // No zooming by pinch: Safari ignores the viewport setting, so its gestures are stopped here.
+  // A trackpad pinch arrives as a wheel event with ctrlKey. Ctrl and + or - still work.
+  const stop = (e) => e.preventDefault();
+  for (const type of ['gesturestart', 'gesturechange']) document.addEventListener(type, stop, { passive: false });
+  document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) stop(e); }, { passive: false });
+  document.addEventListener('wheel', (e) => { if (e.ctrlKey) stop(e); }, { passive: false });
+
   function onClick(id, action) {
     $(id).addEventListener('click', (e) => {
       if (e.detail) $(id).blur(); // after a click or tap, Space belongs to the game again
