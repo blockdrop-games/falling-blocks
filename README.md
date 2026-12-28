@@ -26,4 +26,5 @@ The level goes up every 10 lines and the pieces fall faster. The browser remembe
 - `engine.js`: the rules (pieces, rotation, scoring, levels)
 - `ui.js`: drawing, keyboard, touch and game loop
 - `music.js`: the sound effects and the music, the folk song "Korobeiniki", synthesized in the browser (no audio files)
+- `qr.svg`: QR code of the public address, shown on computers so a phone can open the game
 - `engine.test.js`, `music.test.js`: tests, run with `node --test` (Node 18 or later)
