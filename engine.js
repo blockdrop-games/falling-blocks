@@ -1,4 +1,4 @@
-// Tetris rules only: no drawing, no keyboard, no clock. Tested by engine.test.js.
+// Game rules only: no drawing, no keyboard, no clock. Tested by engine.test.js.
 (function (root) {
   'use strict';
 
@@ -209,5 +209,5 @@
 
   const api = { Game, COLS, ROWS, HIDDEN, toMatrix };
   if (typeof module !== 'undefined') module.exports = api;
-  else root.Tetris = api;
+  else root.Blocks = api;
 })(this);

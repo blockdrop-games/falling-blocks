@@ -3,18 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tetris</title>
+<title>Falling Blocks</title>
 <style>
   * { box-sizing: border-box; }
   body {
-    margin: 0; min-height: 100vh; display: grid; place-items: center;
+    margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; overscroll-behavior: none;
+    touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    place-items: center;
     background: #12151c; color: #e8ebf2; font: 16px/1.4 "Segoe UI", system-ui, sans-serif;
   }
   main { display: grid; grid-template-columns: 130px auto 130px; gap: 20px; padding: 16px; }
   aside { display: flex; flex-direction: column; gap: 18px; }
   h2 { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: #98a1b5; }
   .value { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .field { position: relative; }
+  .field { position: relative; touch-action: none; }
   canvas { display: block; }
   #board { height: min(calc(100vh - 32px), 720px); aspect-ratio: 1 / 2; background: #1a1e28; outline: 2px solid #343b4d; }
   #overlay {
@@ -29,31 +31,64 @@
   }
   button:hover { background: #ffd65a; }
   button:focus-visible { outline: 3px solid #e8ebf2; outline-offset: 2px; }
+  #holdButton { display: block; padding: 0; background: none; }
+  .buttons { display: flex; flex-direction: column; gap: 10px; }
+  .buttons button, #restart { background: #2b3244; color: #e8ebf2; padding: 10px 14px; }
+  .buttons button:hover, #restart:hover { background: #3a435a; }
+  .touch { display: none; }
+  @media (pointer: coarse) {
+    .keys { display: none; }
+    .touch { display: block; }
+  }
   dl { margin: 0; font-size: 14px; }
   dt { font-weight: 600; }
   dd { margin: 0 0 6px; color: #98a1b5; }
+
+  /* Phones: numbers and previews above the field, buttons below it. */
+  @media (max-width: 640px) {
+    main {
+      grid-template: "hold score level lines next" auto "field field field field field" auto
+        "buttons buttons buttons buttons buttons" auto / 72px 1fr auto auto 72px;
+      gap: 8px 12px; padding: 8px;
+    }
+    aside { display: contents; }
+    .hold { grid-area: hold; } .score { grid-area: score; } .level { grid-area: level; }
+    .lines { grid-area: lines; } .next { grid-area: next; height: 72px; overflow: hidden; }
+    .best, dl.keys, dl.touch { display: none; }
+    .hold canvas, .next canvas { width: 72px; }
+    .value { font-size: 18px; }
+    .field { grid-area: field; justify-self: center; }
+    #board { height: min(calc(100vh - 170px), calc(200vw - 32px)); height: min(calc(100dvh - 170px), calc(200vw - 32px)); }
+    .buttons { grid-area: buttons; flex-direction: row; }
+    .buttons button { flex: 1; }
+  }
 </style>
 </head>
 <body>
 <main>
   <aside>
-    <div><h2>Hold</h2><canvas id="hold" width="120" height="80"></canvas></div>
-    <div><h2>Score</h2><div class="value" id="score">0</div></div>
-    <div><h2>Best</h2><div class="value" id="best">0</div></div>
-    <div><h2>Level</h2><div class="value" id="level">1</div></div>
-    <div><h2>Lines</h2><div class="value" id="lines">0</div></div>
+    <div class="hold"><h2>Hold</h2><button id="holdButton" aria-label="Hold this piece"><canvas id="hold" width="120" height="80"></canvas></button></div>
+    <div class="score"><h2>Score</h2><div class="value" id="score">0</div></div>
+    <div class="best"><h2>Best</h2><div class="value" id="best">0</div></div>
+    <div class="level"><h2>Level</h2><div class="value" id="level">1</div></div>
+    <div class="lines"><h2>Lines</h2><div class="value" id="lines">0</div></div>
+    <div class="buttons">
+      <button id="pause">Pause</button>
+      <button id="music">Music: on</button>
+    </div>
   </aside>
   <div class="field">
-    <canvas id="board" width="720" height="1440" aria-label="Tetris playing field"></canvas>
+    <canvas id="board" width="720" height="1440" aria-label="Playing field"></canvas>
     <div id="overlay">
-      <div id="title">Tetris</div>
+      <div id="title">Falling Blocks</div>
       <div id="message">Press Enter to play</div>
       <button id="play">Play</button>
+      <button id="restart" hidden>Restart</button>
     </div>
   </div>
   <aside>
-    <div><h2>Next</h2><canvas id="next" width="120" height="240"></canvas></div>
-    <dl>
+    <div class="next"><h2>Next</h2><canvas id="next" width="120" height="240"></canvas></div>
+    <dl class="keys">
       <dt>← →</dt><dd>Move</dd>
       <dt>↑ or X</dt><dd>Rotate right</dd>
       <dt>Z</dt><dd>Rotate left</dd>
@@ -62,7 +97,14 @@
       <dt>C or Shift</dt><dd>Hold</dd>
       <dt>P or Esc</dt><dd>Pause</dd>
       <dt>R</dt><dd>Restart</dd>
-      <dt>M</dt><dd id="music">Music: on</dd>
+      <dt>M</dt><dd>Music on or off</dd>
+    </dl>
+    <dl class="touch">
+      <dt>Swipe sideways</dt><dd>Move</dd>
+      <dt>Tap</dt><dd>Rotate</dd>
+      <dt>Drag down</dt><dd>Soft drop</dd>
+      <dt>Flick down</dt><dd>Hard drop</dd>
+      <dt>Tap the Hold box</dt><dd>Hold</dd>
     </dl>
   </aside>
 </main>

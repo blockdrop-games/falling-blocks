@@ -1,10 +1,15 @@
-// Drawing, keyboard and game loop. The rules are in engine.js.
+// Drawing, keyboard, touch and game loop. The rules are in engine.js.
 (function () {
   'use strict';
-  const { Game, COLS, ROWS, HIDDEN, toMatrix } = Tetris;
+  const { Game, COLS, ROWS, HIDDEN, toMatrix } = Blocks;
   const COLORS = { I: '#35c4dc', J: '#4a78e8', L: '#f08a35', O: '#f2c230', S: '#52bd5a', T: '#a862dc', Z: '#e5484d' };
   const REPEAT_DELAY = 160; // ms a side key is held before it repeats
   const REPEAT_MS = 40;
+  const DRAG_START = 12; // px a finger travels before a tap becomes a swipe
+  const TAP_MS = 300;
+  const FLICK_MS = 250;
+  const TOUCH = matchMedia('(pointer: coarse)').matches;
+  // The game's first name. Changing these keys would lose the saved best score.
   const BEST_KEY = 'tetris.best';
   const MUTED_KEY = 'tetris.muted';
 
@@ -20,6 +25,7 @@
   let last = 0;
   let held = []; // side keys now down, the latest last
   let repeatTimer = 0;
+  let touch = null; // the finger on the playing field
 
   // Storage can be blocked by browser settings; the game works without it.
   try {
@@ -106,11 +112,13 @@
     $('title').textContent = title;
     $('message').textContent = message;
     $('play').textContent = button;
+    $('restart').hidden = state !== 'paused';
     $('overlay').hidden = false;
   }
 
   function releaseKeys() {
     held = [];
+    touch = null;
     game.softDrop = false;
   }
 
@@ -135,7 +143,12 @@
     state = 'paused';
     music.pause();
     releaseKeys();
-    show('Paused', 'Press P or Enter to continue', 'Continue');
+    show('Paused', TOUCH ? 'Tap Continue to go on' : 'Press P or Enter to continue', 'Continue');
+  }
+
+  function togglePause() {
+    if (state === 'paused') resume();
+    else pause();
   }
 
   function primary() {
@@ -164,12 +177,13 @@
 
   document.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey) return; // leave browser shortcuts alone
+    if (e.target.tagName === 'BUTTON' && (e.code === 'Enter' || e.code === 'Space')) return;
     const action = {
       Enter: primary,
       KeyM: () => setMuted(!music.muted),
       KeyR: () => { if (state !== 'ready') start(); },
-      KeyP: () => (state === 'paused' ? resume() : pause()),
-      Escape: () => (state === 'paused' ? resume() : pause()),
+      KeyP: togglePause,
+      Escape: togglePause,
     }[e.code];
     if (!action && !PLAY_KEYS[e.code]) return;
     e.preventDefault();
@@ -184,8 +198,63 @@
     if (dx) held = held.filter((d) => d !== dx);
   });
 
+  // Swipe sideways to move, tap to rotate, drag down for soft drop, flick down for hard drop.
+  board.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' || state !== 'playing' || touch) return;
+    touch = { id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp, mode: null, piece: game.piece };
+  });
+
+  board.addEventListener('pointermove', (e) => {
+    if (!touch || e.pointerId !== touch.id) return;
+    const dx = e.clientX - touch.x;
+    const dy = e.clientY - touch.y;
+    if (!touch.mode) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < DRAG_START) return;
+      if (Math.abs(dx) >= Math.abs(dy)) touch.mode = 'side';
+      else touch.mode = dy > 0 ? 'down' : 'none';
+      if (touch.mode === 'down' && game.piece === touch.piece) game.softDrop = true;
+    }
+    if (touch.mode === 'side') {
+      const cell = board.clientWidth / COLS;
+      const steps = Math.trunc(dx / cell);
+      for (let i = 0; i < Math.abs(steps); i++) game.move(Math.sign(steps));
+      touch.x += steps * cell;
+    }
+  });
+
+  board.addEventListener('pointerup', (e) => {
+    if (!touch || e.pointerId !== touch.id) return;
+    const { mode, time, y, piece } = touch;
+    const ms = e.timeStamp - time;
+    endTouch();
+    if (game.piece !== piece) return; // meant for a piece that has already locked
+    if (!mode && ms < TAP_MS) game.rotate(1);
+    if (mode === 'down' && ms < FLICK_MS && e.clientY - y > board.clientWidth / COLS) game.hardDrop();
+  });
+
+  board.addEventListener('pointercancel', (e) => {
+    if (touch && e.pointerId === touch.id) endTouch();
+  });
+
+  function endTouch() {
+    if (touch.mode === 'down') game.softDrop = false;
+    touch = null;
+  }
+
+  function onClick(id, action) {
+    $(id).addEventListener('click', (e) => {
+      if (e.detail) $(id).blur(); // after a click or tap, Space belongs to the game again
+      action();
+    });
+  }
+  onClick('play', primary);
+  onClick('restart', start);
+  onClick('pause', togglePause);
+  onClick('music', () => setMuted(!music.muted));
+  onClick('holdButton', () => { if (state === 'playing') game.holdPiece(); });
+
   window.addEventListener('blur', pause);
-  $('play').addEventListener('click', primary);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
   function frame(now) {
     const ms = Math.min(now - last, 100); // no jump after the tab was in the background
@@ -199,6 +268,8 @@
         }
       }
       game.update(ms);
+      // A drag down ends with its piece, so the next one does not race down too.
+      if (touch && touch.mode === 'down' && game.piece !== touch.piece) game.softDrop = false;
       music.level = game.level;
       if (game.over) {
         state = 'over';
@@ -211,5 +282,6 @@
     draw();
     requestAnimationFrame(frame);
   }
+  if (TOUCH) $('message').textContent = 'Tap Play to start';
   requestAnimationFrame(frame);
 })();
