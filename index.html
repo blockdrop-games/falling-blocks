@@ -18,12 +18,15 @@
   .value { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .field { position: relative; touch-action: none; }
   canvas { display: block; }
-  #board { height: min(calc(100vh - 32px), 720px); aspect-ratio: 1 / 2; background: #1a1e28; outline: 2px solid #343b4d; }
+  /* --tall is height / width of the field; ui.js changes it for two players. */
+  body { --tall: 2; }
+  #board { height: min(100vh - 32px, 720px, (100vw - 336px) * var(--tall)); background: #1a1e28; outline: 2px solid #343b4d; }
   #overlay {
     position: absolute; inset: 0; display: flex; flex-direction: column; gap: 14px;
     align-items: center; justify-content: center; text-align: center; background: rgb(18 21 28 / .86);
   }
-  #overlay[hidden] { display: none; }
+  #overlay[hidden], .row[hidden] { display: none; }
+  .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
   #title { font-size: 34px; font-weight: 700; }
   button {
     font: inherit; font-weight: 600; padding: 10px 22px; border: 0; border-radius: 6px;
@@ -31,10 +34,10 @@
   }
   button:hover { background: #ffd65a; }
   button:focus-visible { outline: 3px solid #e8ebf2; outline-offset: 2px; }
-  #holdButton { display: block; padding: 0; background: none; }
+  .hold button { display: block; padding: 0; background: none; }
   .buttons { display: flex; flex-direction: column; gap: 10px; }
-  .buttons button, #restart { background: #2b3244; color: #e8ebf2; padding: 10px 14px; }
-  .buttons button:hover, #restart:hover { background: #3a435a; }
+  .buttons button, #restart, #menu { background: #2b3244; color: #e8ebf2; padding: 10px 14px; }
+  .buttons button:hover, #restart:hover, #menu:hover { background: #3a435a; }
   .touch { display: none; }
   .scan { margin-top: 18px; font-size: 14px; }
   .scan img { display: block; margin: 0 auto 8px; border-radius: 6px; }
@@ -42,6 +45,8 @@
     .keys, .scan { display: none; }
     .touch { display: block; }
   }
+  body:not(.two) .two-only, .two .one-only { display: none; }
+  .player { font-size: 18px; color: #e8ebf2; margin: 0; }
   dl { margin: 0; font-size: 14px; }
   dt { font-weight: 600; }
   dd { margin: 0 0 6px; color: #98a1b5; }
@@ -56,11 +61,19 @@
     aside { display: contents; }
     .hold { grid-area: hold; } .score { grid-area: score; } .level { grid-area: level; }
     .lines { grid-area: lines; } .next { grid-area: next; height: 72px; overflow: hidden; }
-    .best, .scan, dl.keys, dl.touch { display: none; }
+    .two main {
+      grid-template: "hold nextLeft score lines next hold2" auto "field field field field field field" auto
+        "buttons buttons buttons buttons buttons buttons" auto / 52px 52px 1fr auto 52px 52px;
+      gap: 8px;
+    }
+    .hold2 { grid-area: hold2; } .nextLeft { grid-area: nextLeft; }
+    .best, .scan, .player, .two .level { display: none; }
+    dl { display: none !important; }
     .hold canvas, .next canvas { width: 72px; }
+    .two .hold canvas, .two .next canvas, .two .nextLeft canvas { width: 52px; }
     .value { font-size: 18px; }
     .field { grid-area: field; justify-self: center; }
-    #board { height: min(calc(100vh - 170px), calc(200vw - 32px)); height: min(calc(100dvh - 170px), calc(200vw - 32px)); }
+    #board { height: min(100vh - 170px, (100vw - 20px) * var(--tall)); height: min(100dvh - 170px, (100vw - 20px) * var(--tall)); }
     .buttons { grid-area: buttons; flex-direction: row; }
     .buttons button { flex: 1; }
   }
@@ -69,7 +82,9 @@
 <body>
 <main>
   <aside>
+    <h2 class="player two-only">Player 1</h2>
     <div class="hold"><h2>Hold</h2><button id="holdButton" aria-label="Hold this piece"><canvas id="hold" width="120" height="80"></canvas></button></div>
+    <div class="nextLeft two-only"><h2>Next</h2><canvas id="nextLeft" width="120" height="80"></canvas></div>
     <div class="score"><h2>Score</h2><div class="value" id="score">0</div></div>
     <div class="best"><h2>Best</h2><div class="value" id="best">0</div></div>
     <div class="level"><h2>Level</h2><div class="value" id="level">1</div></div>
@@ -83,9 +98,16 @@
     <canvas id="board" width="720" height="1440" aria-label="Playing field"></canvas>
     <div id="overlay">
       <div id="title">Falling Blocks</div>
-      <div id="message">Press Enter to play</div>
-      <button id="play">Play</button>
-      <button id="restart" hidden>Restart</button>
+      <div id="message">Press 1 or 2 to start</div>
+      <div class="row" id="modes">
+        <button id="play">1 player</button>
+        <button id="play2">2 players</button>
+      </div>
+      <div class="row" id="pauseButtons" hidden>
+        <button id="continue">Continue</button>
+        <button id="restart">Restart</button>
+        <button id="menu">Change players</button>
+      </div>
       <div class="scan">
         <img src="qr.svg" width="148" height="148" alt="QR code for blockdrop-games.github.io/falling-blocks">
         Scan to play on your phone
@@ -93,8 +115,19 @@
     </div>
   </div>
   <aside>
+    <h2 class="player two-only">Player 2</h2>
+    <div class="hold hold2 two-only"><h2>Hold</h2><button id="holdButton2" aria-label="Hold player 2's piece"><canvas id="hold2" width="120" height="80"></canvas></button></div>
     <div class="next"><h2>Next</h2><canvas id="next" width="120" height="240"></canvas></div>
-    <dl class="keys">
+    <dl class="keys two-only">
+      <dt>Move</dt><dd>A D &nbsp;or&nbsp; ← →</dd>
+      <dt>Rotate</dt><dd>W &nbsp;or&nbsp; ↑</dd>
+      <dt>Soft drop</dt><dd>S &nbsp;or&nbsp; ↓</dd>
+      <dt>Hard drop</dt><dd>Space &nbsp;or&nbsp; /</dd>
+      <dt>Hold</dt><dd>Q &nbsp;or&nbsp; .</dd>
+      <dt>P or Esc</dt><dd>Pause</dd>
+      <dt>M</dt><dd>Sound on or off</dd>
+    </dl>
+    <dl class="keys one-only">
       <dt>← →</dt><dd>Move</dd>
       <dt>↑ or X</dt><dd>Rotate right</dd>
       <dt>Z</dt><dd>Rotate left</dd>
@@ -106,6 +139,8 @@
       <dt>M</dt><dd>Sound on or off</dd>
     </dl>
     <dl class="touch">
+      <div class="two-only"><dt>Left half of the field</dt><dd>Player 1</dd></div>
+      <div class="two-only"><dt>Right half</dt><dd>Player 2</dd></div>
       <dt>Swipe sideways</dt><dd>Move</dd>
       <dt>Tap</dt><dd>Rotate</dd>
       <dt>Drag down</dt><dd>Soft drop</dd>

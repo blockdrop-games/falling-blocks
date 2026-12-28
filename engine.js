@@ -3,6 +3,7 @@
   'use strict';
 
   const COLS = 10;
+  const TEAM_COLS = 16; // two players share one wider field
   const HIDDEN = 2; // rows above the visible field, where pieces appear
   const ROWS = 20 + HIDDEN;
   const LOCK_DELAY = 500; // ms a piece may rest before it locks
@@ -39,30 +40,17 @@
     return m.map((row, y) => row.map((_, x) => (dir > 0 ? m[n - 1 - x][y] : m[x][n - 1 - y])));
   }
 
-  class Game {
-    constructor(random = Math.random) {
-      this.random = random;
-      this.board = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+  // One player: the falling piece, the queue, the hold box and the timers.
+  class Player {
+    constructor(game, index) {
+      this.game = game;
+      this.index = index;
       this.bag = [];
       this.queue = [];
       this.hold = null;
       this.canHold = true;
-      this.score = 0;
-      this.lines = 0;
-      this.over = false;
       this.softDrop = false;
-      this.onLock = null; // called with the number of lines cleared when a piece locks
-      this.spawn();
-    }
-
-    get level() {
-      return Math.floor(this.lines / 10) + 1;
-    }
-
-    // ms per row: 1000 at level 1, faster with every level
-    get gravity() {
-      const n = Math.min(this.level, 20) - 1;
-      return Math.pow(0.8 - n * 0.007, n) * 1000;
+      this.piece = null;
     }
 
     // Each bag holds all seven pieces once, so no piece stays away for long.
@@ -70,7 +58,7 @@
       if (!this.bag.length) {
         this.bag = Object.keys(SHAPES);
         for (let i = this.bag.length - 1; i > 0; i--) {
-          const j = Math.floor(this.random() * (i + 1));
+          const j = Math.floor(this.game.random() * (i + 1));
           [this.bag[i], this.bag[j]] = [this.bag[j], this.bag[i]];
         }
       }
@@ -78,33 +66,55 @@
     }
 
     spawn(type) {
+      const { game } = this;
       while (this.queue.length < 6) this.queue.push(this.draw());
       type = type || this.queue.shift();
       const m = toMatrix(type);
-      this.piece = {
-        type, m, rot: 0,
-        x: Math.floor((COLS - m.length) / 2),
-        y: HIDDEN - 2,
-      };
+      const center = (game.cols * (2 * this.index + 1)) / (2 * game.playerCount);
+      const home = Math.floor(center - m.length / 2);
+      this.piece = { type, m, rot: 0, x: home, y: HIDDEN - 2 };
       this.fallTimer = 0;
       this.lockTimer = 0;
       this.lockResets = 0;
       this.lowest = this.piece.y;
-      if (!this.fits(m, this.piece.x, this.piece.y)) { this.over = true; return; }
+      if (!this.fitsBoard(m, home, this.piece.y)) { game.over = true; return; }
+      // If the other falling piece is in the way, start beside it.
+      const free = [];
+      for (let x = -2; x < game.cols; x++) if (this.fits(m, x, this.piece.y)) free.push(x);
+      if (!free.length) { game.over = true; return; }
+      this.piece.x = free.reduce((a, b) => (Math.abs(b - home) < Math.abs(a - home) ? b : a));
       // Come into view at once, as far as the stack allows.
-      for (let i = 0; i < HIDDEN && !this.grounded(); i++) this.stepDown();
+      for (let i = 0; i < HIDDEN && this.canFall(); i++) this.stepDown();
     }
 
-    fits(m, px, py) {
+    // Room in the stack, ignoring the other falling piece.
+    fitsBoard(m, px, py) {
+      const { board, cols } = this.game;
       return m.every((row, y) => row.every((on, x) => {
         if (!on) return true;
         const bx = px + x, by = py + y;
-        return bx >= 0 && bx < COLS && by >= 0 && by < ROWS && !this.board[by][bx];
+        return bx >= 0 && bx < cols && by >= 0 && by < ROWS && !board[by][bx];
       }));
     }
 
+    covers(bx, by) {
+      const { m, x, y } = this.piece;
+      return Boolean(m[by - y] && m[by - y][bx - x]);
+    }
+
+    fits(m, px, py) {
+      if (!this.fitsBoard(m, px, py)) return false;
+      return this.game.players.every((other) => other === this || !other.piece
+        || !m.some((row, y) => row.some((on, x) => on && other.covers(px + x, py + y))));
+    }
+
+    canFall() {
+      return this.fits(this.piece.m, this.piece.x, this.piece.y + 1);
+    }
+
+    // Resting on the stack or the floor. A piece on top of the other falling piece only waits.
     grounded() {
-      return !this.fits(this.piece.m, this.piece.x, this.piece.y + 1);
+      return !this.fitsBoard(this.piece.m, this.piece.x, this.piece.y + 1);
     }
 
     resetLock() {
@@ -116,7 +126,7 @@
 
     move(dx) {
       const p = this.piece;
-      if (this.over || !this.fits(p.m, p.x + dx, p.y)) return false;
+      if (this.game.over || !this.fits(p.m, p.x + dx, p.y)) return false;
       p.x += dx;
       this.resetLock();
       return true;
@@ -124,7 +134,7 @@
 
     rotate(dir) {
       const p = this.piece;
-      if (this.over || p.type === 'O') return false;
+      if (this.game.over || p.type === 'O') return false;
       const m = rotated(p.m, dir);
       const to = (p.rot + dir + 4) % 4;
       const kicks = (p.type === 'I' ? KICKS_I : KICKS)[`${p.rot}${to}`];
@@ -149,20 +159,22 @@
 
     ghostY() {
       let y = this.piece.y;
-      while (this.fits(this.piece.m, this.piece.x, y + 1)) y++;
+      while (this.fitsBoard(this.piece.m, this.piece.x, y + 1)) y++;
       return y;
     }
 
+    // Stops on the other falling piece, if that is in the way, and does not lock there.
     hardDrop() {
-      if (this.over) return;
-      const y = this.ghostY();
-      this.score += 2 * (y - this.piece.y);
-      this.piece.y = y;
-      this.lock();
+      if (this.game.over) return;
+      while (this.canFall()) {
+        this.stepDown();
+        this.game.score += 2;
+      }
+      if (this.grounded()) this.lock();
     }
 
     holdPiece() {
-      if (this.over || !this.canHold) return false;
+      if (this.game.over || !this.canHold) return false;
       const previous = this.hold;
       this.hold = this.piece.type;
       this.spawn(previous);
@@ -171,7 +183,67 @@
     }
 
     lock() {
-      const { m, x: px, y: py, type } = this.piece;
+      if (!this.game.settle(this)) return;
+      this.canHold = true;
+      this.spawn();
+    }
+
+    // A line clear moved the stack down. A piece now inside it moves down with its surroundings.
+    followStack(clearedRows) {
+      const p = this.piece;
+      if (this.fitsBoard(p.m, p.x, p.y)) return;
+      const bottom = p.y + p.m.reduce((last, row, y) => (row.some(Boolean) ? y : last), 0);
+      p.y += clearedRows.filter((row) => row > bottom).length;
+      this.lowest = Math.max(this.lowest, p.y);
+    }
+
+    update(ms) {
+      if (this.grounded()) {
+        this.fallTimer = 0;
+        this.lockTimer += ms;
+        if (this.lockTimer >= LOCK_DELAY) this.lock();
+        return;
+      }
+      const { gravity } = this.game;
+      const step = this.softDrop ? Math.min(SOFT_DROP_MS, gravity) : gravity;
+      this.fallTimer += ms;
+      while (this.fallTimer >= step && this.canFall()) {
+        this.fallTimer -= step;
+        this.stepDown();
+        if (this.softDrop) this.game.score += 1;
+      }
+      this.fallTimer = Math.min(this.fallTimer, step); // no rush after waiting on the other piece
+    }
+  }
+
+  // The field and the score, shared by one or two players.
+  class Game {
+    constructor({ players = 1, random = Math.random } = {}) {
+      this.random = random;
+      this.playerCount = players;
+      this.cols = players > 1 ? TEAM_COLS : COLS;
+      this.board = Array.from({ length: ROWS }, () => Array(this.cols).fill(null));
+      this.score = 0;
+      this.lines = 0;
+      this.over = false;
+      this.onLock = null; // called with the number of lines cleared when a piece locks
+      this.players = Array.from({ length: players }, (_, i) => new Player(this, i));
+      this.players.forEach((p) => p.spawn());
+    }
+
+    get level() {
+      return Math.floor(this.lines / 10) + 1;
+    }
+
+    // ms per row: 1000 at level 1, faster with every level
+    get gravity() {
+      const n = Math.min(this.level, 20) - 1;
+      return Math.pow(0.8 - n * 0.007, n) * 1000;
+    }
+
+    // Adds a player's piece to the stack and clears full lines. False if that ended the game.
+    settle(player) {
+      const { m, x: px, y: py, type } = player.piece;
       let visible = false;
       m.forEach((row, y) => row.forEach((on, x) => {
         if (!on) return;
@@ -181,39 +253,27 @@
       if (!visible) {
         this.over = true;
         if (this.onLock) this.onLock(0);
-        return;
+        return false;
       }
 
-      const kept = this.board.filter((row) => row.some((c) => !c));
-      const cleared = ROWS - kept.length;
-      while (kept.length < ROWS) kept.unshift(Array(COLS).fill(null));
+      const full = [];
+      this.board.forEach((row, y) => { if (row.every(Boolean)) full.push(y); });
+      const kept = this.board.filter((_, y) => !full.includes(y));
+      while (kept.length < ROWS) kept.unshift(Array(this.cols).fill(null));
       this.board = kept;
-      this.score += LINE_SCORES[cleared] * this.level;
-      this.lines += cleared;
-      this.canHold = true;
-      if (this.onLock) this.onLock(cleared);
-      this.spawn();
+      this.score += LINE_SCORES[full.length] * this.level;
+      this.lines += full.length;
+      if (full.length) this.players.forEach((p) => { if (p !== player) p.followStack(full); });
+      if (this.onLock) this.onLock(full.length);
+      return true;
     }
 
     update(ms) {
-      if (this.over) return;
-      if (this.grounded()) {
-        this.fallTimer = 0;
-        this.lockTimer += ms;
-        if (this.lockTimer >= LOCK_DELAY) this.lock();
-        return;
-      }
-      const step = this.softDrop ? Math.min(SOFT_DROP_MS, this.gravity) : this.gravity;
-      this.fallTimer += ms;
-      while (this.fallTimer >= step && !this.grounded()) {
-        this.fallTimer -= step;
-        this.stepDown();
-        if (this.softDrop) this.score += 1;
-      }
+      for (const player of this.players) if (!this.over) player.update(ms);
     }
   }
 
-  const api = { Game, COLS, ROWS, HIDDEN, toMatrix };
+  const api = { Game, COLS, TEAM_COLS, ROWS, HIDDEN, toMatrix };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Blocks = api;
 })(this);

@@ -1,19 +1,20 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { Game, COLS, ROWS, HIDDEN, toMatrix } = require('./engine.js');
+const { Game, COLS, TEAM_COLS, ROWS, HIDDEN, toMatrix } = require('./engine.js');
 
 const cells = (m) => m.flat().filter(Boolean).length;
-function put(g, type, x, y) {
-  g.spawn(type);
-  if (x !== undefined) g.piece.x = x;
-  if (y !== undefined) g.piece.y = y;
+function put(g, type, x, y, player = 0) {
+  const p = g.players[player];
+  p.spawn(type);
+  if (x !== undefined) p.piece.x = x;
+  if (y !== undefined) p.piece.y = y;
 }
 
 test('every seven pieces contain each shape once', () => {
   const g = new Game();
-  g.bag = [];
+  g.players[0].bag = [];
   for (let i = 0; i < 5; i++) {
-    assert.equal(new Set(Array.from({ length: 7 }, () => g.draw())).size, 7);
+    assert.equal(new Set(Array.from({ length: 7 }, () => g.players[0].draw())).size, 7);
   }
 });
 
@@ -21,26 +22,26 @@ test('four rotations return a piece to its start, both ways', () => {
   for (const type of 'IJLOSTZ') for (const dir of [1, -1]) {
     const g = new Game();
     put(g, type, 3, 8);
-    for (let i = 0; i < 4; i++) g.rotate(dir);
-    assert.deepEqual(g.piece.m, toMatrix(type));
-    assert.deepEqual([g.piece.x, g.piece.y], [3, 8]);
+    for (let i = 0; i < 4; i++) g.players[0].rotate(dir);
+    assert.deepEqual(g.players[0].piece.m, toMatrix(type));
+    assert.deepEqual([g.players[0].piece.x, g.players[0].piece.y], [3, 8]);
   }
 });
 
 test('clockwise T points right', () => {
   const g = new Game();
   put(g, 'T', 3, 8);
-  g.rotate(1);
-  assert.deepEqual(g.piece.m.map((r) => r.map(Number).join('')), ['010', '011', '010']);
+  g.players[0].rotate(1);
+  assert.deepEqual(g.players[0].piece.m.map((r) => r.map(Number).join('')), ['010', '011', '010']);
 });
 
 test('a vertical I against the wall kicks into the field', () => {
   const g = new Game();
   put(g, 'I', 3, 8);
-  g.rotate(1);
-  while (g.move(-1));
-  assert.equal(g.rotate(1), true);
-  assert.ok(g.fits(g.piece.m, g.piece.x, g.piece.y));
+  g.players[0].rotate(1);
+  while (g.players[0].move(-1));
+  assert.equal(g.players[0].rotate(1), true);
+  assert.ok(g.players[0].fits(g.players[0].piece.m, g.players[0].piece.x, g.players[0].piece.y));
 });
 
 test('four lines at once: cleared, scored, rows above move down', () => {
@@ -48,10 +49,10 @@ test('four lines at once: cleared, scored, rows above move down', () => {
   for (let y = ROWS - 4; y < ROWS; y++) g.board[y] = Array(COLS).fill('J').fill(null, 9);
   g.board[ROWS - 5][0] = 'T';
   put(g, 'I', 6, 5);
-  g.rotate(1);
-  while (g.move(1));
-  g.piece.y = g.ghostY();
-  g.hardDrop();
+  g.players[0].rotate(1);
+  while (g.players[0].move(1));
+  g.players[0].piece.y = g.players[0].ghostY();
+  g.players[0].hardDrop();
   assert.equal(g.lines, 4);
   assert.equal(g.score, 800);
   assert.equal(g.board[ROWS - 1][0], 'T');
@@ -60,21 +61,21 @@ test('four lines at once: cleared, scored, rows above move down', () => {
 
 test('hold works once per piece and swaps back', () => {
   const g = new Game();
-  const first = g.piece.type;
-  assert.equal(g.holdPiece(), true);
-  assert.equal(g.hold, first);
-  assert.equal(g.holdPiece(), false);
-  g.hardDrop();
-  assert.equal(g.holdPiece(), true);
-  assert.equal(g.piece.type, first);
+  const first = g.players[0].piece.type;
+  assert.equal(g.players[0].holdPiece(), true);
+  assert.equal(g.players[0].hold, first);
+  assert.equal(g.players[0].holdPiece(), false);
+  g.players[0].hardDrop();
+  assert.equal(g.players[0].holdPiece(), true);
+  assert.equal(g.players[0].piece.type, first);
 });
 
 test('a resting piece locks after the delay, a move restarts it', () => {
   const g = new Game();
   put(g, 'O');
-  g.piece.y = g.ghostY();
+  g.players[0].piece.y = g.players[0].ghostY();
   g.update(400);
-  g.move(1);
+  g.players[0].move(1);
   g.update(400);
   assert.equal(cells(g.board), 0);
   g.update(100);
@@ -84,8 +85,8 @@ test('a resting piece locks after the delay, a move restarts it', () => {
 test('moving back and forth cannot delay the lock forever', () => {
   const g = new Game();
   put(g, 'O');
-  g.piece.y = g.ghostY();
-  for (let i = 0; i < 40; i++) { g.update(100); g.move(i % 2 ? 1 : -1); }
+  g.players[0].piece.y = g.players[0].ghostY();
+  for (let i = 0; i < 40; i++) { g.update(100); g.players[0].move(i % 2 ? 1 : -1); }
   assert.ok(cells(g.board) >= 4);
 });
 
@@ -102,7 +103,7 @@ test('gravity gets faster with each level', () => {
 
 test('stacking without clearing ends the game', () => {
   const g = new Game();
-  for (let i = 0; i < 30 && !g.over; i++) g.hardDrop();
+  for (let i = 0; i < 30 && !g.over; i++) g.players[0].hardDrop();
   assert.equal(g.over, true);
 });
 
@@ -111,14 +112,14 @@ test('random play keeps the board valid', () => {
     const g = new Game();
     for (let i = 0; i < 2000 && !g.over; i++) {
       const r = Math.floor(Math.random() * 8);
-      if (r < 2) g.move(-1); else if (r < 4) g.move(1);
-      else if (r === 4) g.rotate(1); else if (r === 5) g.rotate(-1);
-      else if (r === 6) g.holdPiece(); else g.hardDrop();
-      g.softDrop = r === 0;
+      if (r < 2) g.players[0].move(-1); else if (r < 4) g.players[0].move(1);
+      else if (r === 4) g.players[0].rotate(1); else if (r === 5) g.players[0].rotate(-1);
+      else if (r === 6) g.players[0].holdPiece(); else g.players[0].hardDrop();
+      g.players[0].softDrop = r === 0;
       g.update(100);
       assert.equal(g.board.length, ROWS);
       assert.ok(g.board.every((row) => row.length === COLS && row.some((c) => !c)));
-      if (!g.over) assert.ok(g.fits(g.piece.m, g.piece.x, g.piece.y));
+      if (!g.over) assert.ok(g.players[0].fits(g.players[0].piece.m, g.players[0].piece.x, g.players[0].piece.y));
     }
   }
   assert.equal(HIDDEN, 2);
@@ -128,7 +129,7 @@ test('a new piece is fully visible at once', () => {
   for (const type of 'IJLOSTZ') {
     const g = new Game();
     put(g, type);
-    g.piece.m.forEach((row, y) => { if (row.some(Boolean)) assert.ok(g.piece.y + y >= HIDDEN); });
+    g.players[0].piece.m.forEach((row, y) => { if (row.some(Boolean)) assert.ok(g.players[0].piece.y + y >= HIDDEN); });
   }
 });
 
@@ -136,10 +137,100 @@ test('every lock is reported with its cleared lines', () => {
   const g = new Game();
   const seen = [];
   g.onLock = (lines) => seen.push(lines);
-  g.hardDrop();
+  g.players[0].hardDrop();
   g.board = g.board.map(() => Array(COLS).fill(null));
   for (let y = ROWS - 2; y < ROWS; y++) g.board[y] = Array(COLS).fill('J').fill(null, 8);
   put(g, 'O', 8);
-  g.hardDrop();
+  g.players[0].hardDrop();
   assert.deepEqual(seen, [0, 2]);
+});
+
+// Two players on one field
+
+const team = () => new Game({ players: 2 });
+
+test('two players start on their own side of a wider field', () => {
+  const g = team();
+  assert.equal(g.board[0].length, TEAM_COLS);
+  const [a, b] = g.players;
+  assert.ok(a.piece.x + a.piece.m.length <= TEAM_COLS / 2);
+  assert.ok(b.piece.x >= TEAM_COLS / 2);
+});
+
+test('falling pieces cannot move into each other', () => {
+  const g = team();
+  put(g, 'O', 4, 10, 0);
+  put(g, 'O', 6, 10, 1);
+  assert.equal(g.players[0].move(1), false);
+  assert.equal(g.players[1].move(-1), false);
+  assert.equal(g.players[0].move(-1), true);
+  assert.equal(g.players[1].move(-1), true);
+});
+
+test('a piece on top of the other falling piece waits and does not lock', () => {
+  const g = team();
+  put(g, 'O', 4, 8, 0);
+  put(g, 'O', 4, 10, 1);
+  g.players[0].hardDrop();
+  assert.equal(g.players[0].piece.y, 8);
+  for (let i = 0; i < 20; i++) g.players[0].update(100);
+  assert.equal(g.players[0].piece.y, 8);
+  assert.equal(cells(g.board), 0);
+  g.players[1].move(2);
+  g.players[0].update(16);
+  assert.ok(g.players[0].piece.y <= 9, 'falls one row, not all the rows it waited for');
+});
+
+test('a new piece starts beside the other piece if its place is taken', () => {
+  const g = team();
+  put(g, 'O', 3, 0, 1);
+  g.players[0].spawn('O');
+  assert.equal(g.over, false);
+  assert.ok(Math.abs(g.players[0].piece.x - 3) >= 2);
+});
+
+test('a line clear carries along a piece tucked under the stack', () => {
+  const g = team();
+  g.board[ROWS - 1] = Array(TEAM_COLS).fill('J').fill(null, 14);
+  g.board[ROWS - 5][1] = 'T'; // hangs directly above player 1's piece
+  put(g, 'O', 0, ROWS - 4, 0);
+  put(g, 'O', 14, ROWS - 2, 1);
+  g.players[1].hardDrop();
+  assert.equal(g.lines, 1);
+  assert.equal(g.board[ROWS - 4][1], 'T');
+  assert.equal(g.players[0].piece.y, ROWS - 3);
+});
+
+test('both players add to one score, and either can end the game', () => {
+  const g = team();
+  g.players[0].hardDrop();
+  const first = g.score;
+  g.players[1].hardDrop();
+  assert.ok(first > 0 && g.score > first);
+  for (let i = 0; i < 30 && !g.over; i++) g.players[1].hardDrop();
+  assert.equal(g.over, true);
+  const { x } = g.players[0].piece;
+  g.players[0].move(1);
+  assert.equal(g.players[0].piece.x, x);
+});
+
+test('random play by two keeps the field valid and never gets stuck', () => {
+  for (let n = 0; n < 300; n++) {
+    const g = team();
+    let locks = 0;
+    g.onLock = () => { locks++; };
+    for (let i = 0; i < 3000 && !g.over; i++) {
+      for (const p of g.players) {
+        const r = Math.floor(Math.random() * 40);
+        if (r < 12) p.move(-1); else if (r < 24) p.move(1);
+        else if (r < 28) p.rotate(1); else if (r < 32) p.rotate(-1);
+        else if (r === 32) p.holdPiece(); else if (r === 33) p.hardDrop();
+        p.softDrop = r > 34;
+      }
+      g.update(100);
+      assert.ok(g.board.every((row) => row.length === TEAM_COLS && row.some((c) => !c)));
+      if (!g.over) for (const p of g.players) assert.ok(p.fits(p.piece.m, p.piece.x, p.piece.y));
+    }
+    assert.ok(g.over || locks > 50);
+  }
 });
