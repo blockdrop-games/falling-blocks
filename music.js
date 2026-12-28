@@ -97,14 +97,30 @@
       if (this.out) this.out.gain.value = muted ? 0 : VOLUME;
     }
 
+    // Separate from the music, so that stopping the music does not cut an effect short.
+    effectOutput() {
+      const out = this.ctx.createGain();
+      out.gain.value = EFFECT_VOLUME;
+      out.connect(this.ctx.destination);
+      return out;
+    }
+
+    // Rows are on their way to a board: two falling tones, played twice. They start late enough
+    // to stand apart from the chime of the clear that sent the rows.
+    warning() {
+      if (!this.ctx || this.muted) return;
+      const out = this.effectOutput();
+      ['A4', 'D#4', 'A4', 'D#4'].forEach((note, i) => {
+        const at = this.ctx.currentTime + 0.35 + i * 0.13;
+        this.tone('sawtooth', frequency(note), at, at + 0.12, 0.6, out);
+      });
+    }
+
     // The sound of a piece landing, with a chime if it cleared lines.
     landed(lines) {
       if (!this.ctx || this.muted) return;
       const now = this.ctx.currentTime;
-      const out = this.ctx.createGain();
-      out.gain.value = EFFECT_VOLUME;
-      out.connect(this.ctx.destination);
-
+      const out = this.effectOutput();
       const thud = this.tone('triangle', 170, now, now + 0.12, 1, out);
       thud.frequency.setValueAtTime(170, now);
       thud.frequency.exponentialRampToValueAtTime(50, now + 0.12);

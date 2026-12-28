@@ -203,8 +203,12 @@
     for (const game of games) game.onLock = (lines) => music.landed(lines);
     if (mode === 'versus') {
       const [a, b] = games;
-      a.onAttack = (rows) => { b.incoming += rows; };
-      b.onAttack = (rows) => { a.incoming += rows; };
+      const send = (game) => (rows) => {
+        game.incoming += rows;
+        music.warning();
+      };
+      a.onAttack = send(b);
+      b.onAttack = send(a);
     }
     document.body.classList.toggle('two', players.length === 2);
     document.body.classList.toggle('versus', mode === 'versus');

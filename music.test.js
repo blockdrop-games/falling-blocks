@@ -83,3 +83,16 @@ test('landing thuds, more lines chime longer, mute silences both', (t) => {
   s.setMuted(true);
   assert.equal(count(4), 0);
 });
+
+test('the warning plays after the landing sound, and mute silences it', (t) => {
+  const m = new Music();
+  m.warning(); // no sound yet before the first game, and no error
+  const s = started(t);
+  s.ctx.notes = [];
+  s.warning();
+  assert.equal(s.ctx.notes.length, 4);
+  assert.ok(s.ctx.notes.every((n) => n.time > 0.3));
+  s.setMuted(true);
+  s.warning();
+  assert.equal(s.ctx.notes.length, 4);
+});

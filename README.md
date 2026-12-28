@@ -29,7 +29,7 @@ them show whose they are.
 same blocks in the same order. The last one still playing wins.
 
 Clearing 2, 3 or 4 lines at once sends 1, 2 or 4 grey rows to the other board. A red bar at the
-side of a board shows rows on their way. Clearing 2 or more lines cancels them; otherwise they push
+side of a board and a warning sound tell of rows on their way. Clearing 2 or more lines cancels them; otherwise they push
 the stack up when a block lands without clearing a line.
 
 The keys are the same in both games:
