@@ -131,3 +131,15 @@ test('a new piece is fully visible at once', () => {
     g.piece.m.forEach((row, y) => { if (row.some(Boolean)) assert.ok(g.piece.y + y >= HIDDEN); });
   }
 });
+
+test('every lock is reported with its cleared lines', () => {
+  const g = new Game();
+  const seen = [];
+  g.onLock = (lines) => seen.push(lines);
+  g.hardDrop();
+  g.board = g.board.map(() => Array(COLS).fill(null));
+  for (let y = ROWS - 2; y < ROWS; y++) g.board[y] = Array(COLS).fill('J').fill(null, 8);
+  put(g, 'O', 8);
+  g.hardDrop();
+  assert.deepEqual(seen, [0, 2]);
+});

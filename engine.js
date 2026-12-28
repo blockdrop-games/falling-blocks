@@ -51,6 +51,7 @@
       this.lines = 0;
       this.over = false;
       this.softDrop = false;
+      this.onLock = null; // called with the number of lines cleared when a piece locks
       this.spawn();
     }
 
@@ -177,7 +178,11 @@
         this.board[py + y][px + x] = type;
         if (py + y >= HIDDEN) visible = true;
       }));
-      if (!visible) { this.over = true; return; }
+      if (!visible) {
+        this.over = true;
+        if (this.onLock) this.onLock(0);
+        return;
+      }
 
       const kept = this.board.filter((row) => row.some((c) => !c));
       const cleared = ROWS - kept.length;
@@ -186,6 +191,7 @@
       this.score += LINE_SCORES[cleared] * this.level;
       this.lines += cleared;
       this.canHold = true;
+      if (this.onLock) this.onLock(cleared);
       this.spawn();
     }
 

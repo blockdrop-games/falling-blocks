@@ -14,7 +14,7 @@ class FakeContext {
   createOscillator() {
     const notes = this.notes;
     return {
-      frequency: {}, connect() {}, stop() {},
+      frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, stop() {},
       start(time) { notes.push({ time, type: this.type, freq: this.frequency.value }); },
     };
   }
@@ -72,4 +72,14 @@ test('mute survives a restart, and restart cuts the old notes', (t) => {
   assert.equal(m.out.gain.value, 0);
   m.setMuted(false);
   assert.ok(m.out.gain.value > 0);
+});
+
+test('landing thuds, more lines chime longer, mute silences both', (t) => {
+  const m = new Music();
+  m.landed(1); // before the first game there is no sound yet, and no error
+  const s = started(t);
+  const count = (lines) => { s.ctx.notes = []; s.landed(lines); return s.ctx.notes.length; };
+  assert.deepEqual([0, 1, 2, 3, 4].map(count), [1, 3, 4, 5, 6]);
+  s.setMuted(true);
+  assert.equal(count(4), 0);
 });

@@ -35,7 +35,7 @@
 
   function setMuted(muted) {
     music.setMuted(muted);
-    $('music').textContent = `Music: ${muted ? 'off' : 'on'}`;
+    $('music').textContent = `Sound: ${muted ? 'off' : 'on'}`;
     try { localStorage.setItem(MUTED_KEY, muted ? '1' : '0'); } catch {}
   }
 
@@ -125,6 +125,7 @@
   function start() {
     saveBest();
     game = new Game();
+    game.onLock = (lines) => music.landed(lines);
     music.level = 1;
     music.start();
     resume();

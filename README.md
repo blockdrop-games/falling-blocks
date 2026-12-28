@@ -14,10 +14,10 @@ A falling-block puzzle game that runs in the browser. There is nothing to instal
 | C or Shift | Hold |
 | P or Esc | Pause |
 | R | Restart |
-| M | Music on or off |
+| M | Sound on or off |
 
 On a touch screen: swipe sideways to move, tap to rotate, drag down for a soft drop, flick down
-for a hard drop, tap the Hold box to hold. Pause and Music have buttons.
+for a hard drop, tap the Hold box to hold. Pause and Sound have buttons.
 
 The level goes up every 10 lines and the pieces fall faster. The browser remembers the best score.
 
@@ -25,5 +25,5 @@ The level goes up every 10 lines and the pieces fall faster. The browser remembe
 
 - `engine.js`: the rules (pieces, rotation, scoring, levels)
 - `ui.js`: drawing, keyboard, touch and game loop
-- `music.js`: the music, the folk song "Korobeiniki", synthesized in the browser (no audio files)
+- `music.js`: the sound effects and the music, the folk song "Korobeiniki", synthesized in the browser (no audio files)
 - `engine.test.js`, `music.test.js`: tests, run with `node --test` (Node 18 or later)

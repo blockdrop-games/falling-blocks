@@ -1,10 +1,12 @@
-// Background music: "Korobeiniki", a Russian folk song, played with two synthesized voices.
+// Sound: the music ("Korobeiniki", a Russian folk song, in two synthesized voices) and the effects.
 (function (root) {
   'use strict';
 
   const LOOKAHEAD = 0.2; // seconds of notes handed to the audio clock in advance
   const TIMER_MS = 50;
-  const VOLUME = 0.12;
+  const VOLUME = 0.12; // of the music
+  const EFFECT_VOLUME = 0.25;
+  const CHIME = ['C5', 'E5', 'G5', 'C6', 'E6']; // one line plays two notes, four lines all five
 
   // One string per bar of 4 beats. Note:length in half beats, "-" is a rest.
   const PART_A = [
@@ -95,6 +97,24 @@
       if (this.out) this.out.gain.value = muted ? 0 : VOLUME;
     }
 
+    // The sound of a piece landing, with a chime if it cleared lines.
+    landed(lines) {
+      if (!this.ctx || this.muted) return;
+      const now = this.ctx.currentTime;
+      const out = this.ctx.createGain();
+      out.gain.value = EFFECT_VOLUME;
+      out.connect(this.ctx.destination);
+
+      const thud = this.tone('triangle', 170, now, now + 0.12, 1, out);
+      thud.frequency.setValueAtTime(170, now);
+      thud.frequency.exponentialRampToValueAtTime(50, now + 0.12);
+      if (!lines) return;
+      CHIME.slice(0, lines + 1).forEach((note, i) => {
+        const at = now + 0.04 + i * 0.07;
+        this.tone('square', frequency(note), at, at + (i === lines ? 0.3 : 0.09), 0.5, out);
+      });
+    }
+
     schedule() {
       const now = this.ctx.currentTime;
       if (this.nextTime < now) this.nextTime = now; // late timer: do not rush to catch up
@@ -107,19 +127,24 @@
 
     play({ voice, freq, length }, time) {
       const end = time + length * this.stepTime * 0.9;
+      if (voice === 'lead') this.tone('square', freq, time, end, 0.5, this.out);
+      else this.tone('triangle', freq, time, end, 0.8, this.out);
+    }
+
+    tone(type, freq, time, end, peak, out) {
       const osc = this.ctx.createOscillator();
       const env = this.ctx.createGain();
-      const peak = voice === 'lead' ? 0.5 : 0.8;
-      osc.type = voice === 'lead' ? 'square' : 'triangle';
+      osc.type = type;
       osc.frequency.value = freq;
       env.gain.setValueAtTime(0, time);
       env.gain.linearRampToValueAtTime(peak, time + 0.01);
       env.gain.linearRampToValueAtTime(peak * 0.5, end - 0.03);
       env.gain.linearRampToValueAtTime(0, end);
       osc.connect(env);
-      env.connect(this.out);
+      env.connect(out);
       osc.start(time);
       osc.stop(end);
+      return osc;
     }
   }
 
