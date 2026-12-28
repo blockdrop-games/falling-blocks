@@ -381,12 +381,39 @@
 
   board.addEventListener('pointercancel', (e) => withTouch(e, endTouch));
 
-  // No zooming by pinch: Safari ignores the viewport setting, so its gestures are stopped here.
-  // A trackpad pinch arrives as a wheel event with ctrlKey. Ctrl and + or - still work.
-  const stop = (e) => e.preventDefault();
+  // No zooming by pinch or double tap. Safari ignores the viewport setting, so its gestures are
+  // stopped here. If the page is zoomed anyway, nothing is stopped, so there is always a way back.
+  const view = window.visualViewport;
+  const zoomed = () => Boolean(view) && view.scale > 1.01;
+  const stop = (e) => { if (e.cancelable && !zoomed()) e.preventDefault(); };
   for (const type of ['gesturestart', 'gesturechange']) document.addEventListener(type, stop, { passive: false });
   document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) stop(e); }, { passive: false });
-  document.addEventListener('wheel', (e) => { if (e.ctrlKey) stop(e); }, { passive: false });
+  // Stopping the end of a touch stops the double tap. Buttons need it for their click.
+  document.addEventListener('touchend', (e) => { if (!e.target.closest('button')) stop(e); }, { passive: false });
+
+  // A trackpad pinch and Ctrl with the wheel arrive here. Only the way back to normal size is open.
+  document.addEventListener('wheel', (e) => {
+    if (!e.ctrlKey) return;
+    const size = (view ? view.scale : 1) * (window.outerWidth / window.innerWidth);
+    const back = e.deltaY > 0 ? size > 1.05 : size < 0.95;
+    if (!back) e.preventDefault();
+  }, { passive: false });
+
+  // When the page got zoomed, setting the limits again makes the browser return to normal size.
+  if (view) {
+    const meta = document.querySelector('meta[name=viewport]');
+    const normal = meta.content;
+    let timer = 0;
+    view.addEventListener('resize', () => {
+      document.documentElement.classList.toggle('zoomed', zoomed());
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (!zoomed()) return;
+        meta.content = 'width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1';
+        setTimeout(() => { meta.content = normal; }, 300);
+      }, 400);
+    });
+  }
 
   function onClick(id, action) {
     $(id).addEventListener('click', (e) => {

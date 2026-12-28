@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Falling Blocks</title>
 <style>
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; touch-action: pan-x pan-y; }
   body {
     margin: 0; min-height: 100vh; min-height: 100svh; display: grid; overscroll-behavior: none;
-    touch-action: pan-x pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
     place-items: center;
     background: #12151c; color: #e8ebf2; font: 16px/1.4 "Segoe UI", system-ui, sans-serif;
   }
@@ -16,7 +16,9 @@
   aside { display: flex; flex-direction: column; gap: 18px; }
   h2 { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: #98a1b5; }
   .value { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .field { position: relative; touch-action: none; }
+  .field { position: relative; }
+  .field, .field * { touch-action: none; }
+  .zoomed * { touch-action: auto !important; } /* lets a pinch bring the page back */
   canvas { display: block; }
   /* --tall is height / width of the field; ui.js changes it for two players. */
   body { --tall: 2; }
