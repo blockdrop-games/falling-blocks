@@ -2,7 +2,8 @@
 
 A falling-block puzzle game that runs in the browser. There is nothing to install or build.
 
-**Play:** double-click `index.html`, then choose one or two players.
+**Play:** double-click `index.html`, then choose one of the three games:
+one player, two players on one board, or two players on two boards.
 
 ## One player
 
@@ -20,9 +21,14 @@ A falling-block puzzle game that runs in the browser. There is nothing to instal
 
 ## Two players
 
-Two blocks fall at the same time on one wider field. The players are a team: they clear lines
+**One board:** two blocks fall at the same time on one wider field. The players are a team: they clear lines
 together and share the score. Falling blocks cannot pass through each other, and the numbers on
 them show whose they are.
+
+**Two boards:** each player has a board and a score, side by side in the same window. Both get the
+same blocks in the same order. The last one still playing wins.
+
+The keys are the same in both games:
 
 | Action | Player 1 | Player 2 |
 | --- | --- | --- |
@@ -36,7 +42,7 @@ P or Esc pauses and M turns the sound on or off. R restarts, but only while paus
 
 ## Touch screens
 
-With two players, player 1 uses the left half of the field and player 2 the right half.
+With two players, player 1 uses the left half of the screen and player 2 the right half.
 On a touch screen: swipe sideways to move, tap to rotate, drag down for a soft drop, flick down
 for a hard drop, tap the Hold box to hold. Pause and Sound have buttons.
 

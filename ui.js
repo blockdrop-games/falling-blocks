@@ -4,6 +4,7 @@
   const { Game, ROWS, HIDDEN, toMatrix } = Blocks;
   const COLORS = { I: '#35c4dc', J: '#4a78e8', L: '#f08a35', O: '#f2c230', S: '#52bd5a', T: '#a862dc', Z: '#e5484d' };
   const CELL = 72; // canvas px; the page scales the canvas
+  const GAP = 1; // columns between two boards
   const REPEAT_DELAY = 160; // ms a side key is held before it repeats
   const REPEAT_MS = 40;
   const DRAG_START = 12; // px a finger travels before a tap becomes a swipe
@@ -11,7 +12,7 @@
   const FLICK_MS = 250;
   const TOUCH = matchMedia('(pointer: coarse)').matches;
   // The game's first name. Changing these keys would lose the saved best score.
-  const BEST_KEYS = { 1: 'tetris.best', 2: 'tetris.best2' };
+  const BEST_KEYS = { one: 'tetris.best', team: 'tetris.best2' }; // two boards: the winner counts, not the score
   const MUTED_KEY = 'tetris.muted';
 
   const $ = (id) => document.getElementById(id);
@@ -19,16 +20,18 @@
   const ctx = board.getContext('2d');
 
   const music = new Music();
-  const best = { 1: 0, 2: 0 };
-  let mode = 1; // number of players
-  let game = new Game();
+  const best = { one: 0, team: 0 };
+  // one: one player. team: two players on one board. versus: two boards, the last one playing wins.
+  let mode = 'one';
+  let games = [new Game()]; // one per board
+  let players = games[0].players; // everyone who plays, on whichever board
   let state = 'ready'; // ready, playing, paused, over
   let last = 0;
   let inputs = []; // per player: side keys now down (latest last), repeat timer, finger on the field
 
   // Storage can be blocked by browser settings; the game works without it.
   try {
-    for (const n of [1, 2]) best[n] = Number(localStorage.getItem(BEST_KEYS[n])) || 0;
+    for (const n of Object.keys(best)) best[n] = Number(localStorage.getItem(BEST_KEYS[n])) || 0;
     setMuted(localStorage.getItem(MUTED_KEY) === '1');
   } catch {}
 
@@ -48,20 +51,36 @@
     c.fillRect(x + 1, y + size - 1 - edge, size - 2, edge);
   }
 
-  // With two players, the falling pieces and their landing outlines carry the player's number.
+  // With two players on one board, the falling pieces and their landing outlines carry the player's number.
   function playerNumber(player, x, y, color) {
-    if (mode === 1) return;
+    if (mode !== 'team') return;
     ctx.fillStyle = color;
     ctx.fillText(player.index + 1, x + CELL / 2, y + CELL / 2 + 3);
   }
 
-  function drawBoard() {
+  function drawBoards() {
     ctx.clearRect(0, 0, board.width, board.height);
+    games.forEach((game, i) => {
+      ctx.save();
+      ctx.translate(i * (game.cols + GAP) * CELL, 0);
+      drawGame(game);
+      ctx.restore();
+    });
+    if (games.length === 2) {
+      const left = games[0].cols * CELL;
+      ctx.fillStyle = '#343b4d';
+      ctx.fillRect(left, 0, GAP * CELL, board.height);
+      ctx.fillStyle = '#12151c';
+      ctx.fillRect(left + 4, 0, GAP * CELL - 8, board.height);
+    }
+  }
+
+  function drawGame(game) {
     ctx.strokeStyle = '#252b39';
     ctx.lineWidth = 2;
     ctx.beginPath();
     for (let x = 1; x < game.cols; x++) { ctx.moveTo(x * CELL, 0); ctx.lineTo(x * CELL, board.height); }
-    for (let y = 1; y < ROWS - HIDDEN; y++) { ctx.moveTo(0, y * CELL); ctx.lineTo(board.width, y * CELL); }
+    for (let y = 1; y < ROWS - HIDDEN; y++) { ctx.moveTo(0, y * CELL); ctx.lineTo(game.cols * CELL, y * CELL); }
     ctx.stroke();
 
     game.board.forEach((row, y) => row.forEach((type, x) => {
@@ -112,8 +131,8 @@
   }
 
   function draw() {
-    drawBoard();
-    const [one, two] = game.players;
+    drawBoards();
+    const [one, two] = players;
     const next = (player, count) => (state === 'ready' ? [] : player.queue.slice(0, count));
     drawPreview($('hold'), one.hold ? [one.hold] : [], !one.canHold);
     if (two) {
@@ -123,15 +142,20 @@
     } else {
       drawPreview($('next'), next(one, 3));
     }
+    const [game, second] = games;
     $('score').textContent = game.score.toLocaleString();
-    $('best').textContent = Math.max(best[mode], game.score).toLocaleString();
+    $('best').textContent = Math.max(best[mode] || 0, game.score).toLocaleString();
     $('level').textContent = game.level;
     $('lines').textContent = game.lines;
+    if (second) {
+      $('score2').textContent = second.score.toLocaleString();
+      $('lines2').textContent = second.lines;
+    }
   }
 
   function saveBest() {
-    if (game.score <= best[mode]) return;
-    best[mode] = game.score;
+    if (mode === 'versus' || games[0].score <= best[mode]) return;
+    best[mode] = games[0].score;
     try { localStorage.setItem(BEST_KEYS[mode], best[mode]); } catch {}
   }
 
@@ -145,35 +169,59 @@
   }
 
   function releaseInputs() {
-    inputs = game.players.map(() => ({ held: [], repeatTimer: 0, touch: null }));
-    for (const player of game.players) player.softDrop = false;
+    inputs = players.map(() => ({ held: [], repeatTimer: 0, touch: null }));
+    for (const player of players) player.softDrop = false;
   }
 
-  function newGame(players) {
+  // Random numbers that are the same for every board, so both players get the same pieces.
+  function sharedRandom() {
+    const numbers = [];
+    return () => {
+      let i = 0;
+      return () => {
+        if (i === numbers.length) numbers.push(Math.random());
+        return numbers[i++];
+      };
+    };
+  }
+
+  function newGame(newMode) {
     saveBest();
-    mode = players;
-    game = new Game({ players });
-    game.onLock = (lines) => music.landed(lines);
-    document.body.classList.toggle('two', players === 2);
-    document.body.style.setProperty('--tall', (ROWS - HIDDEN) / game.cols);
-    board.width = game.cols * CELL;
-    $('next').height = players === 2 ? 80 : 240;
+    mode = newMode;
+    if (mode === 'versus') {
+      const random = sharedRandom();
+      games = [new Game({ random: random() }), new Game({ random: random() })];
+    } else {
+      games = [new Game({ players: mode === 'team' ? 2 : 1 })];
+    }
+    players = games.flatMap((game) => game.players);
+    for (const game of games) game.onLock = (lines) => music.landed(lines);
+    document.body.classList.toggle('two', players.length === 2);
+    document.body.classList.toggle('versus', mode === 'versus');
+    const cols = totalCols();
+    document.body.style.setProperty('--tall', (ROWS - HIDDEN) / cols);
+    board.width = cols * CELL;
+    $('next').height = players.length === 2 ? 80 : 240;
     releaseInputs();
   }
 
-  function start(players = mode) {
-    newGame(players);
+  function totalCols() {
+    return games.reduce((sum, game) => sum + game.cols, (games.length - 1) * GAP);
+  }
+
+  function start(newMode = mode) {
+    newGame(newMode);
     music.level = 1;
     music.start();
     resume();
   }
 
-  // Back to the first screen, to change the number of players.
+  // Back to the first screen, to change the kind of game.
   function menu() {
     music.stop();
     newGame(mode);
     state = 'ready';
-    show('Falling Blocks', TOUCH ? 'Tap to start' : 'Press 1 or 2 to start');
+    show('Falling Blocks', TOUCH ? 'Tap to start' : 'Press 1, 2 or 3 to start');
   }
 
   function resume() {
@@ -206,23 +254,23 @@
       const input = inputs[i];
       if (!input.held.includes(dx)) input.held.push(dx);
       input.repeatTimer = -REPEAT_DELAY;
-      game.players[i].move(dx);
+      players[i].move(dx);
     },
     up(i) { inputs[i].held = inputs[i].held.filter((d) => d !== dx); },
   });
   const LEFT = side(-1);
   const RIGHT = side(1);
   const SOFT = {
-    down(i) { game.players[i].softDrop = true; },
-    up(i) { game.players[i].softDrop = false; },
+    down(i) { players[i].softDrop = true; },
+    up(i) { players[i].softDrop = false; },
   };
-  const TURN = { down(i) { game.players[i].rotate(1); } };
-  const TURN_BACK = { down(i) { game.players[i].rotate(-1); } };
-  const DROP = { down(i) { game.players[i].hardDrop(); } };
-  const HOLD = { down(i) { game.players[i].holdPiece(); } };
+  const TURN = { down(i) { players[i].rotate(1); } };
+  const TURN_BACK = { down(i) { players[i].rotate(-1); } };
+  const DROP = { down(i) { players[i].hardDrop(); } };
+  const HOLD = { down(i) { players[i].holdPiece(); } };
 
   // For each number of players: the keys of every player.
-  const KEYS = {
+  const PLAYER_KEYS = {
     1: [{
       ArrowLeft: LEFT, ArrowRight: RIGHT, ArrowDown: SOFT, ArrowUp: TURN, KeyX: TURN, KeyZ: TURN_BACK,
       Space: DROP, KeyC: HOLD, ShiftLeft: HOLD, ShiftRight: HOLD,
@@ -233,16 +281,20 @@
     ],
   };
 
-  const chooseMode = (players) => { if (state === 'ready' || state === 'over') start(players); };
+  const keys = () => PLAYER_KEYS[players.length];
+
+  const chooseMode = (newMode) => { if (state === 'ready' || state === 'over') start(newMode); };
   const GAME_KEYS = {
     Enter: primary,
-    Digit1: () => chooseMode(1),
-    Numpad1: () => chooseMode(1),
-    Digit2: () => chooseMode(2),
-    Numpad2: () => chooseMode(2),
+    Digit1: () => chooseMode('one'),
+    Numpad1: () => chooseMode('one'),
+    Digit2: () => chooseMode('team'),
+    Numpad2: () => chooseMode('team'),
+    Digit3: () => chooseMode('versus'),
+    Numpad3: () => chooseMode('versus'),
     KeyM: () => setMuted(!music.muted),
     // With two players R is next to player 1's keys, so it works only after a pause.
-    KeyR: () => { if (state === 'paused' || state === 'over' || (state === 'playing' && mode === 1)) start(); },
+    KeyR: () => { if (state === 'paused' || state === 'over' || (state === 'playing' && mode === 'one')) start(); },
     KeyP: togglePause,
     Escape: togglePause,
   };
@@ -250,36 +302,36 @@
   document.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey) return; // leave browser shortcuts alone
     if (e.target.tagName === 'BUTTON' && (e.code === 'Enter' || e.code === 'Space')) return;
-    const player = KEYS[mode].findIndex((keys) => keys[e.code]);
+    const player = keys().findIndex((map) => map[e.code]);
     if (!GAME_KEYS[e.code] && player < 0) return;
     e.preventDefault();
     if (e.repeat) return;
     if (GAME_KEYS[e.code]) GAME_KEYS[e.code]();
-    else if (state === 'playing') KEYS[mode][player][e.code].down(player);
+    else if (state === 'playing') keys()[player][e.code].down(player);
   });
 
   document.addEventListener('keyup', (e) => {
-    KEYS[mode].forEach((keys, i) => {
-      if (inputs[i] && keys[e.code] && keys[e.code].up) keys[e.code].up(i);
+    keys().forEach((map, i) => {
+      if (inputs[i] && map[e.code] && map[e.code].up) map[e.code].up(i);
     });
   });
 
   // Swipe sideways to move, tap to rotate, drag down for soft drop, flick down for hard drop.
-  // With two players, the half of the field where a finger lands decides whose finger it is.
+  // With two players, the half of the screen where a finger lands decides whose finger it is.
   board.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' || state !== 'playing') return;
     const box = board.getBoundingClientRect();
-    const i = mode === 2 && e.clientX >= box.left + box.width / 2 ? 1 : 0;
+    const i = players.length === 2 && e.clientX >= box.left + box.width / 2 ? 1 : 0;
     if (inputs[i].touch) return;
     inputs[i].touch = {
-      id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp, mode: null, piece: game.players[i].piece,
+      id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp, mode: null, piece: players[i].piece,
     };
   });
 
   // Calls fn with the player and the touch that this event continues, if there is one.
   function withTouch(e, fn) {
     const i = inputs.findIndex((input) => input.touch && input.touch.id === e.pointerId);
-    if (i >= 0) fn(game.players[i], inputs[i].touch, inputs[i]);
+    if (i >= 0) fn(players[i], inputs[i].touch, inputs[i]);
   }
 
   board.addEventListener('pointermove', (e) => withTouch(e, (player, touch) => {
@@ -292,7 +344,7 @@
       if (touch.mode === 'down' && player.piece === touch.piece) player.softDrop = true;
     }
     if (touch.mode === 'side') {
-      const cell = board.clientWidth / game.cols;
+      const cell = board.clientWidth / totalCols();
       const steps = Math.trunc(dx / cell);
       for (let i = 0; i < Math.abs(steps); i++) player.move(Math.sign(steps));
       touch.x += steps * cell;
@@ -309,7 +361,7 @@
     endTouch(player, touch, input);
     if (player.piece !== touch.piece) return; // meant for a piece that has already locked
     if (!touch.mode && ms < TAP_MS) player.rotate(1);
-    const cell = board.clientWidth / game.cols;
+    const cell = board.clientWidth / totalCols();
     if (touch.mode === 'down' && ms < FLICK_MS && e.clientY - touch.y > cell) player.hardDrop();
   }));
 
@@ -328,15 +380,16 @@
       action();
     });
   }
-  onClick('play', () => chooseMode(1));
-  onClick('play2', () => chooseMode(2));
+  onClick('play', () => chooseMode('one'));
+  onClick('play2', () => chooseMode('team'));
+  onClick('play3', () => chooseMode('versus'));
   onClick('continue', resume);
   onClick('restart', () => start());
   onClick('menu', menu);
   onClick('pause', togglePause);
   onClick('music', () => setMuted(!music.muted));
-  onClick('holdButton', () => { if (state === 'playing') game.players[0].holdPiece(); });
-  onClick('holdButton2', () => { if (state === 'playing') game.players[1].holdPiece(); });
+  onClick('holdButton', () => { if (state === 'playing') players[0].holdPiece(); });
+  onClick('holdButton2', () => { if (state === 'playing') players[1].holdPiece(); });
 
   window.addEventListener('blur', pause);
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
@@ -347,9 +400,24 @@
       input.repeatTimer += ms;
       while (input.repeatTimer >= REPEAT_MS) {
         input.repeatTimer -= REPEAT_MS;
-        game.players[i].move(input.held[input.held.length - 1]);
+        players[i].move(input.held[input.held.length - 1]);
       }
     });
+  }
+
+  function endGame() {
+    state = 'over';
+    music.stop();
+    if (mode === 'versus') {
+      const [a, b] = games;
+      const title = a.over && b.over ? 'Draw' : `Player ${a.over ? 2 : 1} wins`;
+      show(title, `Scores: ${a.score.toLocaleString()} and ${b.score.toLocaleString()}`);
+      return;
+    }
+    const { score } = games[0];
+    const record = score > best[mode];
+    saveBest();
+    show('Game over', `${record ? 'New best' : 'Score'}: ${score.toLocaleString()}`);
   }
 
   function frame(now) {
@@ -357,19 +425,13 @@
     last = now;
     if (state === 'playing') {
       repeatSideKeys(ms);
-      game.update(ms);
+      for (const game of games) game.update(ms);
       // A drag down ends with its piece, so the next one does not race down too.
       inputs.forEach(({ touch }, i) => {
-        if (touch && touch.mode === 'down' && game.players[i].piece !== touch.piece) game.players[i].softDrop = false;
+        if (touch && touch.mode === 'down' && players[i].piece !== touch.piece) players[i].softDrop = false;
       });
-      music.level = game.level;
-      if (game.over) {
-        state = 'over';
-        music.stop();
-        const record = game.score > best[mode];
-        saveBest();
-        show('Game over', `${record ? 'New best' : 'Score'}: ${game.score.toLocaleString()}`);
-      }
+      music.level = Math.max(...games.map((game) => game.level));
+      if (games.some((game) => game.over)) endGame();
     }
     draw();
     requestAnimationFrame(frame);
