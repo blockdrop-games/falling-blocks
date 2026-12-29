@@ -155,6 +155,9 @@ test('an unknown code and a dropped connection are reported', async () => {
 test('silence ends the game, but later while paused, and not after this device slept', async () => {
   const [a, b] = await pair();
   a.connection.send = () => {};
+  assert.equal(a.silent, false);
+  a.heard = Date.now() - 5000;
+  assert.equal(a.silent, true);
   a.heard = Date.now() - 15000;
   a.paused = true;
   a.ping();

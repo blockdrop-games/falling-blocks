@@ -153,6 +153,7 @@
     const c = canvas.getContext('2d');
     const size = canvas.width / COLS;
     c.clearRect(0, 0, canvas.width, canvas.height);
+    $('rivalName').textContent = link && link.silent ? 'No signal…' : 'Other player';
     $('rivalScore').textContent = (rival ? rival.score : 0).toLocaleString();
     if (!rival) return;
     [...rival.cells].forEach((cell, i) => {
@@ -601,7 +602,8 @@
     if (e.pointerType === 'mouse' || state !== 'playing') return;
     const box = board.getBoundingClientRect();
     const i = players.length === 2 && e.clientX >= box.left + box.width / 2 ? 1 : 0;
-    if (inputs[i].touch) return;
+    // The latest finger counts. An older one may be a resting thumb, or its end got lost.
+    if (inputs[i].touch) endTouch(players[i], inputs[i].touch, inputs[i]);
     inputs[i].touch = {
       id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp, mode: null, piece: players[i].piece,
     };
@@ -740,8 +742,8 @@
     if (mode === 'online') {
       lastSent.time = 0;
       sendBoard(performance.now());
-      link.send({ type: 'over' });
-      endOnline('You lose');
+      if (link) link.send({ type: 'over' });
+      if (link) endOnline('You lose'); // sending can show that the connection is gone
       return;
     }
     if (mode === 'versus') {
@@ -759,6 +761,7 @@
   }
 
   function frame(now) {
+    requestAnimationFrame(frame); // first, so that no error can stop the game for good
     const ms = Math.min(now - last, 100); // no jump after the tab was in the background
     last = now;
     if (state === 'countdown') {
@@ -783,7 +786,6 @@
       if (games.some((game) => game.over)) endGame();
     }
     draw();
-    requestAnimationFrame(frame);
   }
   if (TOUCH) $('message').textContent = 'Tap to start';
   $('showScores').hidden = !scores.enabled;

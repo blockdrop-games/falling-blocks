@@ -10,6 +10,7 @@
   const JOIN_MS = 20000;
   const PING_MS = 2000;
   const SILENCE_MS = 10000; // no message for so long means the connection is gone
+  const WEAK_MS = 4000; // from here on the player is told
   const PAUSED_SILENCE_MS = 120000; // a phone that shows another app sends nothing
 
   const TYPES = 'IJLOSTZX';
@@ -165,6 +166,10 @@
       this.lastPing = now;
       if (now - this.heard > (this.paused ? PAUSED_SILENCE_MS : SILENCE_MS)) this.finish('lost');
       else this.send({ type: 'ping' });
+    }
+
+    get silent() {
+      return Boolean(this.opened) && !this.paused && Date.now() - this.heard > WEAK_MS;
     }
 
     send(message) {
