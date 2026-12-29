@@ -1,7 +1,7 @@
 // Drawing, keyboard, touch and game loop. The rules are in engine.js.
 (function () {
   'use strict';
-  const { Game, ROWS, HIDDEN, toMatrix } = Blocks;
+  const { Game, ROWS, COLS, HIDDEN, toMatrix } = Blocks;
   const COLORS = { I: '#35c4dc', J: '#4a78e8', L: '#f08a35', O: '#f2c230', S: '#52bd5a', T: '#a862dc', Z: '#e5484d', X: '#7b8499' }; // X: rows from the other player
   const CELL = 72; // canvas px; the page scales the canvas
   const GAP = 1; // columns between two boards
@@ -14,6 +14,9 @@
   // The game's first name. Changing these keys would lose the saved best score.
   const BEST_KEYS = { one: 'tetris.best', team: 'tetris.best2' }; // two boards: the winner counts, not the score
   const MUTED_KEY = 'tetris.muted';
+  const PUBLIC_URL = 'https://blockdrop-games.github.io/falling-blocks/';
+  const SEND_MS = 66; // how often the other device may get a new picture of the board
+  const COUNTDOWN_MS = 3000;
 
   const $ = (id) => document.getElementById(id);
   const board = $('board');
@@ -22,12 +25,20 @@
   const music = new Music();
   const best = { one: 0, team: 0 };
   // one: one player. team: two players on one board. versus: two boards, the last one playing wins.
+  // online: like versus, but the other board is on another device.
   let mode = 'one';
   let games = [new Game()]; // one per board
   let players = games[0].players; // everyone who plays, on whichever board
-  let state = 'ready'; // ready, playing, paused, over
+  let state = 'ready'; // ready, lobby, countdown, playing, paused, over
   let last = 0;
   let inputs = []; // per player: side keys now down (latest last), repeat timer, finger on the field
+
+  // Playing on two devices
+  let link = null;
+  let rival = null; // the latest picture of the other board
+  let countdownEnd = 0;
+  let lastSent = { time: 0, text: '' };
+  let inviteUrl = '';
 
   // Storage can be blocked by browser settings; the game works without it.
   try {
@@ -86,7 +97,7 @@
     game.board.forEach((row, y) => row.forEach((type, x) => {
       if (type) block(ctx, x * CELL, (y - HIDDEN) * CELL, CELL, COLORS[type]);
     }));
-    if (state === 'ready') return;
+    if (state === 'ready' || state === 'lobby') return;
 
     // A red bar as high as the rows about to come in.
     const warning = Math.min(game.incoming, ROWS - HIDDEN) * CELL;
@@ -135,10 +146,26 @@
     c.globalAlpha = 1;
   }
 
+  function drawRival() {
+    const canvas = $('rival');
+    const c = canvas.getContext('2d');
+    const size = canvas.width / COLS;
+    c.clearRect(0, 0, canvas.width, canvas.height);
+    $('rivalScore').textContent = (rival ? rival.score : 0).toLocaleString();
+    if (!rival) return;
+    [...rival.cells].forEach((cell, i) => {
+      const y = Math.floor(i / COLS) - HIDDEN;
+      if (cell !== '.' && y >= 0) block(c, (i % COLS) * size, y * size, size, COLORS[cell.toUpperCase()]);
+    });
+    c.fillStyle = '#ff4d4f';
+    c.fillRect(0, canvas.height - rival.incoming * size, 6, rival.incoming * size);
+  }
+
   function draw() {
     drawBoards();
+    if (mode === 'online') drawRival();
     const [one, two] = players;
-    const next = (player, count) => (state === 'ready' ? [] : player.queue.slice(0, count));
+    const next = (player, count) => (state === 'ready' || state === 'lobby' ? [] : player.queue.slice(0, count));
     drawPreview($('hold'), one.hold ? [one.hold] : [], !one.canHold);
     if (two) {
       drawPreview($('hold2'), two.hold ? [two.hold] : [], !two.canHold);
@@ -159,17 +186,18 @@
   }
 
   function saveBest() {
-    if (mode === 'versus' || games[0].score <= best[mode]) return;
+    if (!(mode in best) || games[0].score <= best[mode]) return;
     best[mode] = games[0].score;
     try { localStorage.setItem(BEST_KEYS[mode], best[mode]); } catch {}
   }
 
-  function show(title, message) {
-    const paused = state === 'paused';
+  const SECTIONS = ['modes', 'pauseButtons', 'invite', 'lobby', 'rematch'];
+
+  function show(title, message, section) {
     $('title').textContent = title;
     $('message').textContent = message;
-    $('modes').hidden = paused;
-    $('pauseButtons').hidden = !paused;
+    for (const id of SECTIONS) $(id).hidden = id !== section;
+    $('overlay').dataset.section = section || '';
     $('overlay').hidden = false;
   }
 
@@ -190,17 +218,20 @@
     };
   }
 
-  function newGame(newMode) {
+  function newGame(newMode, seed) {
     saveBest();
     mode = newMode;
     if (mode === 'versus') {
       const random = sharedRandom();
       games = [new Game({ random: random() }), new Game({ random: random() })];
+    } else if (mode === 'online') {
+      games = [new Game({ random: Net.seededRandom(seed) })];
     } else {
       games = [new Game({ players: mode === 'team' ? 2 : 1 })];
     }
     players = games.flatMap((game) => game.players);
     for (const game of games) game.onLock = (lines) => music.landed(lines);
+    if (mode === 'online') games[0].onAttack = (rows) => link.send({ type: 'attack', rows });
     if (mode === 'versus') {
       const [a, b] = games;
       const send = (game) => (rows) => {
@@ -212,6 +243,7 @@
     }
     document.body.classList.toggle('two', players.length === 2);
     document.body.classList.toggle('versus', mode === 'versus');
+    document.body.classList.toggle('online', mode === 'online');
     const cols = totalCols();
     document.body.style.setProperty('--tall', (ROWS - HIDDEN) / cols);
     board.width = cols * CELL;
@@ -231,36 +263,215 @@
   }
 
   // Back to the first screen, to change the kind of game.
-  function menu() {
+  function menu(title = 'Falling Blocks', message = TOUCH ? 'Tap to start' : 'Press 1, 2, 3 or 4 to start') {
+    if (link) link.leave();
+    link = null;
     music.stop();
-    newGame(mode);
+    newGame(mode === 'online' ? 'one' : mode);
     state = 'ready';
-    show('Falling Blocks', TOUCH ? 'Tap to start' : 'Press 1, 2 or 3 to start');
+    show(title, message, 'modes');
   }
+
+  // ---- Two devices ----
+
+  // The two libraries are only needed here, so they load when someone wants to play this way.
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      if (document.querySelector(`script[src="${src}"]`)) { resolve(); return; }
+      const script = document.createElement('script');
+      script.src = src;
+      script.onload = resolve;
+      script.onerror = () => { script.remove(); reject(new Error(src)); };
+      document.body.append(script);
+    });
+  }
+
+  const PROBLEMS = {
+    left: 'The other player left',
+    lost: 'The connection was lost',
+    'no-game': 'No game found with this code',
+    'no-service': 'The connection service cannot be reached',
+    'no-connection': 'The devices could not connect. The same Wi-Fi may help',
+  };
+
+  // Without a code this device opens a game and waits; with one it joins that game.
+  async function openLobby(code) {
+    if (link) link.leave();
+    link = null;
+    music.unlock();
+    state = 'lobby';
+    $('host').hidden = true;
+    show('Two devices', code ? 'Connecting…' : 'Opening a game…', 'lobby');
+    try {
+      await Promise.all([loadScript('lib/peerjs.min.js'), loadScript('lib/qrcode.js')]);
+    } catch {
+      if (state === 'lobby' && !link) $('message').textContent = PROBLEMS['no-service'];
+      return;
+    }
+    if (state !== 'lobby' || link) return; // the player went back meanwhile
+    const mine = new Net.Link(window.Peer, ROWS * COLS, {
+      code: (newCode) => { if (link === mine) showCode(newCode); },
+      open: (isHost) => { if (link === mine && isHost) startRound(); },
+      message: (message) => { if (link === mine) receive(message); },
+      closed: (reason) => {
+        if (link !== mine) return;
+        link = null;
+        if (state === 'lobby') {
+          $('host').hidden = true;
+          $('message').textContent = PROBLEMS[reason];
+        } else {
+          menu(PROBLEMS[reason], 'Choose a game');
+        }
+      },
+    });
+    link = mine;
+    if (code) link.join(code);
+    else link.host();
+  }
+
+  function showCode(code) {
+    const page = location.protocol.startsWith('http') ? location.origin + location.pathname : PUBLIC_URL;
+    inviteUrl = `${page}?join=${code}`;
+    const qr = qrcode(0, 'M');
+    qr.addData(inviteUrl);
+    qr.make();
+    $('joinQr').src = qr.createDataURL(6, 24);
+    $('code').textContent = code;
+    $('share').textContent = 'Share link';
+    $('host').hidden = false;
+    $('message').textContent = 'Scan this with the other device';
+  }
+
+  async function share() {
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'Falling Blocks', url: inviteUrl });
+      } else {
+        await navigator.clipboard.writeText(inviteUrl);
+        $('share').textContent = 'Link copied';
+      }
+    } catch (error) {
+      if (error.name !== 'AbortError') $('message').textContent = inviteUrl;
+    }
+  }
+
+  // The device that opened the game chooses the pieces and starts every round.
+  function startRound() {
+    const seed = Math.floor(Math.random() * 4294967296);
+    link.send({ type: 'start', seed });
+    beginRound(seed);
+  }
+
+  function beginRound(seed) {
+    music.stop();
+    newGame('online', seed);
+    rival = null;
+    link.paused = false;
+    lastSent = { time: 0, text: '' };
+    state = 'countdown';
+    countdownEnd = performance.now() + COUNTDOWN_MS;
+    show('3', 'Get ready');
+  }
+
+  function again() {
+    if (state !== 'over' || !link) return;
+    if (link.isHost) startRound();
+    else link.send({ type: 'again' });
+  }
+
+  function receive(message) {
+    const [game] = games;
+    const running = mode === 'online' && (state === 'playing' || state === 'paused');
+    switch (message.type) {
+      case 'start':
+        if (!link.isHost) beginRound(message.seed);
+        break;
+      case 'again':
+        if (link.isHost) again();
+        break;
+      case 'board':
+        if (mode === 'online') rival = message;
+        break;
+      case 'attack':
+        if (!running) break;
+        game.incoming = Math.min(game.incoming + message.rows, 20);
+        music.warning();
+        break;
+      case 'over':
+        if (running) endOnline('You win');
+        else if (state === 'over') endOnline('Draw');
+        break;
+      case 'pause':
+        if (state === 'playing') pause('The other player paused the game');
+        break;
+      case 'resume':
+        if (state !== 'paused') break;
+        if (document.hidden) link.send({ type: 'pause' });
+        else resume();
+        break;
+      default:
+    }
+  }
+
+  function sendBoard(now) {
+    if (now - lastSent.time < SEND_MS) return;
+    const message = Net.encodeBoard(games[0]);
+    const text = JSON.stringify(message);
+    if (text === lastSent.text) return;
+    lastSent = { time: now, text };
+    link.send(message);
+  }
+
+  function endOnline(title) {
+    state = 'over';
+    music.stop();
+    const theirs = rival ? rival.score : 0;
+    show(title, `You: ${games[0].score.toLocaleString()}, other player: ${theirs.toLocaleString()}`, 'rematch');
+  }
+
+  // ---- Starting, pausing ----
 
   function resume() {
     releaseInputs();
     state = 'playing';
+    if (link) link.paused = false;
     music.resume();
     $('overlay').hidden = true;
   }
 
-  function pause() {
+  function pause(message = TOUCH ? 'Tap Continue to go on' : 'Press P or Enter to continue') {
     if (state !== 'playing') return;
     state = 'paused';
     music.pause();
     releaseInputs();
-    show('Paused', TOUCH ? 'Tap Continue to go on' : 'Press P or Enter to continue');
+    if (link) link.paused = true;
+    $('restart').hidden = mode === 'online';
+    $('menu').textContent = mode === 'online' ? 'Leave the game' : 'Change players';
+    show('Paused', message, 'pauseButtons');
+  }
+
+  // This player pauses or continues; on two devices the other one follows.
+  function pauseBoth() {
+    if (state !== 'playing') return;
+    if (link) link.send({ type: 'pause' });
+    pause();
+  }
+
+  function continueBoth() {
+    if (link) link.send({ type: 'resume' });
+    resume();
   }
 
   function togglePause() {
-    if (state === 'paused') resume();
-    else pause();
+    if (state === 'lobby') menu();
+    else if (state === 'paused') continueBoth();
+    else pauseBoth();
   }
 
   function primary() {
-    if (state === 'paused') resume();
-    else if (state !== 'playing') start();
+    if (state === 'paused') continueBoth();
+    else if (mode === 'online') again();
+    else if (state === 'ready' || state === 'over') start();
   }
 
   const side = (dx) => ({
@@ -297,7 +508,11 @@
 
   const keys = () => PLAYER_KEYS[players.length];
 
-  const chooseMode = (newMode) => { if (state === 'ready' || state === 'over') start(newMode); };
+  const chooseMode = (newMode) => {
+    if (state !== 'ready' && (state !== 'over' || mode === 'online')) return;
+    if (newMode === 'online') openLobby();
+    else start(newMode);
+  };
   const GAME_KEYS = {
     Enter: primary,
     Digit1: () => chooseMode('one'),
@@ -306,15 +521,18 @@
     Numpad2: () => chooseMode('team'),
     Digit3: () => chooseMode('versus'),
     Numpad3: () => chooseMode('versus'),
+    Digit4: () => chooseMode('online'),
+    Numpad4: () => chooseMode('online'),
     KeyM: () => setMuted(!music.muted),
-    // With two players R is next to player 1's keys, so it works only after a pause.
-    KeyR: () => { if (state === 'paused' || state === 'over' || (state === 'playing' && mode === 'one')) start(); },
+    // On two devices only a finished round can be restarted, by both. With two players R is next to player 1's keys, so it works only after a pause.
+    KeyR: () => { if (mode !== 'online' && (state === 'paused' || state === 'over' || (state === 'playing' && mode === 'one'))) start(); },
     KeyP: togglePause,
     Escape: togglePause,
   };
 
   document.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey) return; // leave browser shortcuts alone
+    if (e.target.tagName === 'INPUT' && e.code !== 'Escape') return;
     if (e.target.tagName === 'BUTTON' && (e.code === 'Enter' || e.code === 'Space')) return;
     const player = keys().findIndex((map) => map[e.code]);
     if (!GAME_KEYS[e.code] && player < 0) return;
@@ -388,8 +606,8 @@
   const stop = (e) => { if (e.cancelable && !zoomed()) e.preventDefault(); };
   for (const type of ['gesturestart', 'gesturechange']) document.addEventListener(type, stop, { passive: false });
   document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) stop(e); }, { passive: false });
-  // Stopping the end of a touch stops the double tap. Buttons need it for their click.
-  document.addEventListener('touchend', (e) => { if (!e.target.closest('button')) stop(e); }, { passive: false });
+  // Stopping the end of a touch stops the double tap. Buttons and the code box need it.
+  document.addEventListener('touchend', (e) => { if (!e.target.closest('button, input')) stop(e); }, { passive: false });
 
   // A trackpad pinch and Ctrl with the wheel arrive here. Only the way back to normal size is open.
   document.addEventListener('wheel', (e) => {
@@ -424,16 +642,32 @@
   onClick('play', () => chooseMode('one'));
   onClick('play2', () => chooseMode('team'));
   onClick('play3', () => chooseMode('versus'));
-  onClick('continue', resume);
+  onClick('play4', () => chooseMode('online'));
+  onClick('continue', continueBoth);
   onClick('restart', () => start());
-  onClick('menu', menu);
+  onClick('menu', () => menu());
+  onClick('leaveLobby', () => menu());
+  onClick('leaveOnline', () => menu());
+  onClick('again', again);
+  onClick('share', share);
+  $('joinForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const code = Net.readCode($('codeInput').value);
+    if (!code) { $('message').textContent = 'The code has 5 letters or digits'; return; }
+    $('codeInput').blur(); // puts the phone's keyboard away
+    openLobby(code);
+  });
   onClick('pause', togglePause);
   onClick('music', () => setMuted(!music.muted));
   onClick('holdButton', () => { if (state === 'playing') players[0].holdPiece(); });
   onClick('holdButton2', () => { if (state === 'playing') players[1].holdPiece(); });
 
-  window.addEventListener('blur', pause);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+  // On two devices only leaving the page pauses, because it stops the other player too.
+  window.addEventListener('blur', () => { if (mode === 'online') releaseInputs(); else pauseBoth(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) pauseBoth();
+    else if (link) link.wake();
+  });
 
   function repeatSideKeys(ms) {
     inputs.forEach((input, i) => {
@@ -449,21 +683,38 @@
   function endGame() {
     state = 'over';
     music.stop();
+    if (mode === 'online') {
+      lastSent.time = 0;
+      sendBoard(performance.now());
+      link.send({ type: 'over' });
+      endOnline('You lose');
+      return;
+    }
     if (mode === 'versus') {
       const [a, b] = games;
       const title = a.over && b.over ? 'Draw' : `Player ${a.over ? 2 : 1} wins`;
-      show(title, `Scores: ${a.score.toLocaleString()} and ${b.score.toLocaleString()}`);
+      show(title, `Scores: ${a.score.toLocaleString()} and ${b.score.toLocaleString()}`, 'modes');
       return;
     }
     const { score } = games[0];
     const record = score > best[mode];
     saveBest();
-    show('Game over', `${record ? 'New best' : 'Score'}: ${score.toLocaleString()}`);
+    show('Game over', `${record ? 'New best' : 'Score'}: ${score.toLocaleString()}`, 'modes');
   }
 
   function frame(now) {
     const ms = Math.min(now - last, 100); // no jump after the tab was in the background
     last = now;
+    if (state === 'countdown') {
+      const left = Math.ceil((countdownEnd - now) / 1000);
+      if (left > 0) {
+        $('title').textContent = left;
+      } else {
+        music.level = 1;
+        music.start();
+        resume();
+      }
+    }
     if (state === 'playing') {
       repeatSideKeys(ms);
       for (const game of games) game.update(ms);
@@ -472,11 +723,23 @@
         if (touch && touch.mode === 'down' && players[i].piece !== touch.piece) players[i].softDrop = false;
       });
       music.level = Math.max(...games.map((game) => game.level));
+      if (mode === 'online') sendBoard(now);
       if (games.some((game) => game.over)) endGame();
     }
     draw();
     requestAnimationFrame(frame);
   }
   if (TOUCH) $('message').textContent = 'Tap to start';
+
+  // Opened through an invitation. The tap on the button is needed for the sound.
+  const invitation = Net.readCode(new URLSearchParams(location.search).get('join'));
+  if (invitation) {
+    show('Falling Blocks', 'You are invited to a game', 'invite');
+    onClick('joinInvite', () => {
+      try { history.replaceState(null, '', location.pathname); } catch {} // a reload must not join again
+      openLobby(invitation);
+    });
+    onClick('noInvite', () => menu());
+  }
   requestAnimationFrame(frame);
 })();

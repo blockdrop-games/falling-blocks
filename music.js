@@ -67,18 +67,21 @@
     }
 
     // Browsers allow sound only after a key press or click, so call this from one.
+    unlock() {
+      if (!this.ctx && root.AudioContext) this.ctx = new root.AudioContext();
+      this.resume();
+    }
+
     start() {
-      const Context = root.AudioContext;
-      if (!Context) return;
       this.stop();
-      if (!this.ctx) this.ctx = new Context();
+      this.unlock();
+      if (!this.ctx) return;
       this.out = this.ctx.createGain();
       this.out.gain.value = this.muted ? 0 : VOLUME;
       this.out.connect(this.ctx.destination);
       this.step = 0;
       this.nextTime = this.ctx.currentTime + 0.05;
       this.timer = setInterval(() => this.schedule(), TIMER_MS);
-      this.resume();
     }
 
     stop() {

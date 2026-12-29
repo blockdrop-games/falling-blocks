@@ -2,8 +2,8 @@
 
 A falling-block puzzle game that runs in the browser. There is nothing to install or build.
 
-**Play:** double-click `index.html`, then choose one of the three games:
-one player, two players on one board, or two players on two boards.
+**Play:** double-click `index.html`, then choose one of the four games:
+one player, two players on one board, two players on two boards, or two players on two devices.
 
 ## One player
 
@@ -44,6 +44,18 @@ The keys are the same in both games:
 
 P or Esc pauses and M turns the sound on or off. R restarts, but only while paused or after the game.
 
+## Two devices
+
+Each player uses their own phone, tablet or computer and sees the other board in a small frame.
+Choose "2 players, two devices", then scan the QR code with the other device, share the link or type
+the code there. The rules are those of the game with two boards, and each player has the
+one-player keys. Pausing stops both players.
+
+This needs the internet. The public [PeerJS](https://peerjs.com) service introduces the devices to
+each other. After that they talk directly, or through its relay if they cannot reach each other, so
+each device can learn the other one's IP address. No account is needed, and the game stores nothing
+about the other player.
+
 ## Touch screens
 
 With two players, player 1 uses the left half of the screen and player 2 the right half.
@@ -55,7 +67,9 @@ The level goes up every 10 lines and the pieces fall faster. The browser remembe
 ## Files
 
 - `engine.js`: the rules (pieces, rotation, scoring, levels)
+- `net.js`: the connection between two devices and the messages they send
+- `lib/`: PeerJS 1.5.5 and qrcode-generator 2.0.4, both under the MIT license, loaded only for two devices
 - `ui.js`: drawing, keyboard, touch and game loop
 - `music.js`: the sound effects and the music, the folk song "Korobeiniki", synthesized in the browser (no audio files)
 - `qr.svg`: QR code of the public address, shown on computers so a phone can open the game
-- `engine.test.js`, `music.test.js`: tests, run with `node --test` (Node 18 or later)
+- `engine.test.js`, `music.test.js`, `net.test.js`: tests, run with `node --test` (Node 18 or later)

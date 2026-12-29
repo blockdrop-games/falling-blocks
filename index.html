@@ -34,6 +34,20 @@
   #overlay[hidden], .row[hidden] { display: none; }
   .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
   .column { flex-direction: column; }
+  #lobby { gap: 16px 28px; }
+  #host, #joinForm { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  #host[hidden] { display: none; }
+  #joinQr { display: block; border-radius: 6px; image-rendering: pixelated; }
+  #code { font-size: 28px; font-weight: 700; letter-spacing: .15em; margin-right: -.15em; }
+  #joinForm label { font-size: 14px; }
+  input {
+    width: 120px; font: inherit; font-size: 18px; padding: 8px 10px; text-align: center; text-transform: uppercase;
+    border: 2px solid #4b566f; border-radius: 6px; background: #1a1e28; color: #e8ebf2;
+    -webkit-user-select: text; user-select: text;
+  }
+  input:focus { outline: none; border-color: #f2c230; }
+  #rival { width: 130px; background: #1a1e28; outline: 2px solid #343b4d; }
+  #rivalScore { margin-top: 6px; }
   #title { font-size: 34px; font-weight: 700; }
   button {
     font: inherit; font-weight: 600; padding: 10px 22px; border: 0; border-radius: 6px;
@@ -43,8 +57,8 @@
   button:focus-visible { outline: 3px solid #e8ebf2; outline-offset: 2px; }
   .hold button { display: block; padding: 0; background: none; }
   .buttons { display: flex; flex-direction: column; gap: 10px; }
-  .buttons button, #restart, #menu { background: #2b3244; color: #e8ebf2; padding: 10px 14px; }
-  .buttons button:hover, #restart:hover, #menu:hover { background: #3a435a; }
+  .buttons button, .quiet { background: #2b3244; color: #e8ebf2; padding: 10px 14px; }
+  .buttons button:hover, .quiet:hover { background: #3a435a; }
   .touch { display: none; }
   .scan { margin-top: 18px; font-size: 14px; }
   .scan img { display: block; margin: 0 auto 8px; border-radius: 6px; }
@@ -52,7 +66,9 @@
     .keys, .scan { display: none; }
     .touch { display: block; }
   }
-  body:not(.two) .two-only, .two .one-only, body:not(.versus) .versus-only, .versus .team-only { display: none; }
+  body:not(.two) .two-only, .two .one-only, body:not(.versus) .versus-only, .versus .team-only,
+  body:not(.online) .online-only, .online .best, .online aside dl { display: none; }
+  #overlay:not([data-section="modes"]) .scan { display: none; }
   .player { font-size: 18px; color: #e8ebf2; margin: 0; }
   dl { margin: 0; font-size: 14px; }
   dt { font-weight: 600; }
@@ -96,7 +112,15 @@
     .hold canvas, .next canvas { width: 72px; }
     .two .hold canvas, .two .next canvas, .two .nextLeft canvas { width: 52px; }
     .field { grid-area: field; justify-self: center; }
+    .online main {
+      width: 100%; max-width: 440px;
+      grid-template: "buttons buttons buttons buttons buttons" auto
+        "hold score level lines next" auto "field field field field rival" auto / 72px 1fr auto auto 84px;
+    }
+    .rival { grid-area: rival; }
+    #rival { width: 84px; }
     #board { height: min(100vh - 204px, (100vw - 20px) * var(--tall)); height: min(100svh - 204px, (100vw - 20px) * var(--tall)); }
+    .online #board { height: min(100vh - 204px, (100vw - 120px) * 2); height: min(100svh - 204px, (100vw - 120px) * 2); }
     .buttons { grid-area: buttons; }
   }
 
@@ -107,6 +131,13 @@
     aside { gap: 6px; }
     .buttons { order: -1; }
     .hold canvas, .next canvas, .nextLeft canvas { width: 72px; }
+    .online .next canvas { width: 60px; }
+    .rival { display: grid; grid-template: "name score" auto "board board" auto / auto 1fr; gap: 0 8px; align-items: baseline; }
+    #rival { width: 50px; grid-area: board; }
+    #rivalScore { margin: 0; grid-area: score; }
+    #title { font-size: 26px; }
+    #overlay { gap: 8px; }
+    #joinQr { width: 120px; height: 120px; }
     .score, .level, .lines, .score2, .lines2 { display: flex; align-items: baseline; gap: 8px; }
     #board { height: min(100vh - 40px, (100vw - 336px) * var(--tall)); height: min(100svh - 40px, (100vw - 336px) * var(--tall)); }
   }
@@ -129,18 +160,42 @@
   </aside>
   <div class="field">
     <canvas id="board" width="720" height="1440" aria-label="Playing field"></canvas>
-    <div id="overlay">
+    <div id="overlay" data-section="modes">
       <div id="title">Falling Blocks</div>
-      <div id="message">Press 1, 2 or 3 to start</div>
+      <div id="message">Press 1, 2, 3 or 4 to start</div>
       <div class="row column" id="modes">
         <button id="play">1 player</button>
         <button id="play2">2 players, one board</button>
         <button id="play3">2 players, two boards</button>
+        <button id="play4">2 players, two devices</button>
+      </div>
+      <div class="row" id="invite" hidden>
+        <button id="joinInvite">Join the game</button>
+        <button id="noInvite" class="quiet">Other games</button>
+      </div>
+      <div class="row" id="lobby" hidden>
+        <div id="host" hidden>
+          <img id="joinQr" width="160" height="160" alt="QR code to join this game">
+          <div id="code"></div>
+          <button id="share" class="quiet">Share link</button>
+        </div>
+        <form id="joinForm">
+          <label for="codeInput">Or type the other player's code</label>
+          <div class="row">
+            <input id="codeInput" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false">
+            <button>Join</button>
+          </div>
+          <button type="button" id="leaveLobby" class="quiet">Back</button>
+        </form>
+      </div>
+      <div class="row" id="rematch" hidden>
+        <button id="again">Play again</button>
+        <button id="leaveOnline" class="quiet">Leave</button>
       </div>
       <div class="row" id="pauseButtons" hidden>
         <button id="continue">Continue</button>
-        <button id="restart">Restart</button>
-        <button id="menu">Change players</button>
+        <button id="restart" class="quiet">Restart</button>
+        <button id="menu" class="quiet">Change players</button>
       </div>
       <div class="scan">
         <img src="qr.svg" width="148" height="148" alt="QR code for blockdrop-games.github.io/falling-blocks">
@@ -154,6 +209,7 @@
     <div class="next"><h2>Next</h2><canvas id="next" width="120" height="240"></canvas></div>
     <div class="score2 versus-only"><h2>Score</h2><div class="value" id="score2">0</div></div>
     <div class="lines2 versus-only"><h2>Lines</h2><div class="value" id="lines2">0</div></div>
+    <div class="rival online-only"><h2>Other player</h2><canvas id="rival" width="260" height="520"></canvas><div class="value" id="rivalScore">0</div></div>
     <dl class="keys two-only">
       <dt>Move</dt><dd>A D &nbsp;or&nbsp; ← →</dd>
       <dt>Rotate</dt><dd>W &nbsp;or&nbsp; ↑</dd>
@@ -187,6 +243,7 @@
 </main>
 <script src="engine.js"></script>
 <script src="music.js"></script>
+<script src="net.js"></script>
 <script src="ui.js"></script>
 </body>
 </html>
