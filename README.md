@@ -56,6 +56,14 @@ each other. After that they talk directly, or through its relay if they cannot r
 each device can learn the other one's IP address. No account is needed, and the game stores nothing
 about the other player.
 
+## Top 10
+
+The ten best scores of the one-player game, from everyone, with a nickname. They are kept in a
+Firestore database of the Firebase project named in `CONFIG` in `scores.js`; without one the
+feature is hidden. `firestore.rules` holds the rules of the database. The game itself reports the
+score, so somebody with the skills can send a false one; the owner can delete entries in the
+Firebase console.
+
 ## Touch screens
 
 With two players, player 1 uses the left half of the screen and player 2 the right half.
@@ -68,8 +76,9 @@ The level goes up every 10 lines and the pieces fall faster. The browser remembe
 
 - `engine.js`: the rules (pieces, rotation, scoring, levels)
 - `net.js`: the connection between two devices and the messages they send
+- `scores.js`, `firestore.rules`: the worldwide top 10 and its database rules
 - `lib/`: PeerJS 1.5.5 and qrcode-generator 2.0.4, both under the MIT license, loaded only for two devices
 - `ui.js`: drawing, keyboard, touch and game loop
 - `music.js`: the sound effects and the music, the folk song "Korobeiniki", synthesized in the browser (no audio files)
 - `qr.svg`: QR code of the public address, shown on computers so a phone can open the game
-- `engine.test.js`, `music.test.js`, `net.test.js`: tests, run with `node --test` (Node 18 or later)
+- `engine.test.js`, `music.test.js`, `net.test.js`, `scores.test.js`: tests, run with `node --test` (Node 18 or later)

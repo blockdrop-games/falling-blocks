@@ -14,6 +14,7 @@
   // The game's first name. Changing these keys would lose the saved best score.
   const BEST_KEYS = { one: 'tetris.best', team: 'tetris.best2' }; // two boards: the winner counts, not the score
   const MUTED_KEY = 'tetris.muted';
+  const NAME_KEY = 'falling-blocks.name';
   const PUBLIC_URL = 'https://blockdrop-games.github.io/falling-blocks/';
   const SEND_MS = 66; // how often the other device may get a new picture of the board
   const COUNTDOWN_MS = 3000;
@@ -23,6 +24,7 @@
   const ctx = board.getContext('2d');
 
   const music = new Music();
+  const scores = new Top.Scores();
   const best = { one: 0, team: 0 };
   // one: one player. team: two players on one board. versus: two boards, the last one playing wins.
   // online: like versus, but the other board is on another device.
@@ -191,7 +193,7 @@
     try { localStorage.setItem(BEST_KEYS[mode], best[mode]); } catch {}
   }
 
-  const SECTIONS = ['modes', 'pauseButtons', 'invite', 'lobby', 'rematch'];
+  const SECTIONS = ['modes', 'pauseButtons', 'invite', 'lobby', 'rematch', 'submit', 'scores'];
 
   function show(title, message, section) {
     $('title').textContent = title;
@@ -257,6 +259,7 @@
 
   function start(newMode = mode) {
     newGame(newMode);
+    if (mode === 'one') refreshScores(); // to know at the end whether the score is in the top 10
     music.level = 1;
     music.start();
     resume();
@@ -270,6 +273,50 @@
     newGame(mode === 'online' ? 'one' : mode);
     state = 'ready';
     show(title, message, 'modes');
+  }
+
+  // ---- Top scores ----
+
+  function refreshScores() {
+    return scores.enabled ? scores.load().catch(() => null) : null;
+  }
+
+  async function showScores(mine) {
+    $('scoreList').replaceChildren();
+    show('Top 10', 'Loading…', 'scores');
+    let list = null;
+    try { list = await scores.load(); } catch {}
+    if ($('scores').hidden) return; // closed meanwhile
+    if (!list) { $('message').textContent = 'The top scores cannot be reached'; return; }
+    $('message').textContent = list.length ? 'One player, everyone in the world' : 'No scores yet. Be the first!';
+    $('scoreList').replaceChildren(...list.map((entry) => {
+      const row = document.createElement('li');
+      row.classList.toggle('mine', entry.id === mine);
+      for (const text of [entry.name, entry.score.toLocaleString()]) {
+        const part = document.createElement('span');
+        part.textContent = text;
+        row.append(part);
+      }
+      return row;
+    }));
+  }
+
+  async function submitScore() {
+    const name = Top.cleanName($('nameInput').value);
+    if (!name) { $('message').textContent = 'Type a nickname first'; return; }
+    const [{ score, lines }] = games;
+    $('nameInput').blur();
+    $('saveScore').disabled = true;
+    $('message').textContent = 'Saving…';
+    try {
+      const id = await scores.save(name, score, lines);
+      try { localStorage.setItem(NAME_KEY, name); } catch {}
+      if (!$('submit').hidden) showScores(id);
+    } catch {
+      $('message').textContent = 'The score could not be saved. Try again';
+    } finally {
+      $('saveScore').disabled = false;
+    }
   }
 
   // ---- Two devices ----
@@ -649,6 +696,13 @@
   onClick('leaveLobby', () => menu());
   onClick('leaveOnline', () => menu());
   onClick('again', again);
+  onClick('showScores', () => showScores());
+  onClick('closeScores', () => menu());
+  onClick('skipScore', () => show('Game over', $('message').textContent, 'modes'));
+  $('submit').addEventListener('submit', (e) => {
+    e.preventDefault();
+    submitScore();
+  });
   onClick('share', share);
   $('joinForm').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -699,7 +753,9 @@
     const { score } = games[0];
     const record = score > best[mode];
     saveBest();
-    show('Game over', `${record ? 'New best' : 'Score'}: ${score.toLocaleString()}`, 'modes');
+    const text = `${record ? 'New best' : 'Score'}: ${score.toLocaleString()}`;
+    if (mode === 'one' && scores.qualifies(score)) show('Top 10!', text, 'submit');
+    else show('Game over', text, 'modes');
   }
 
   function frame(now) {
@@ -730,6 +786,8 @@
     requestAnimationFrame(frame);
   }
   if (TOUCH) $('message').textContent = 'Tap to start';
+  $('showScores').hidden = !scores.enabled;
+  try { $('nameInput').value = localStorage.getItem(NAME_KEY) || ''; } catch {}
 
   // Opened through an invitation. The tap on the button is needed for the sound.
   const invitation = Net.readCode(new URLSearchParams(location.search).get('join'));
