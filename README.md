@@ -67,6 +67,7 @@ their results are shown below the boards.
 
 The one-player game with help: white dashed cells show where the computer's Expert level would put the
 block. If Hold would be better still, the board says so and the Hold box gets a white dashed frame.
+The tips only show places with a clear way down, not those under an overhang.
 T or the Tips button switches the tips off and on. At the end you see how many you followed. Scores
 made with help do not count as the best score.
 

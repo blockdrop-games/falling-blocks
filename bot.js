@@ -160,9 +160,22 @@
 
   const LOST = -1e9;
 
+  // No filled cell anywhere above the place, so a block can come straight down to it.
+  const clearAbove = (board, cols) => ({ cells }) => cells.every((c) => {
+    for (let y = Math.floor(c / cols) - 1; y >= 0; y--) if (board[y][c % cols]) return false;
+    return true;
+  });
+
+  // With simple, leaves out places under an overhang, unless there are no others.
+  function choices(player, simple) {
+    const all = places(player);
+    const clear = simple ? all.filter(clearAbove(player.game.board, player.game.cols)) : all;
+    return clear.length ? clear : all;
+  }
+
   // Thinks ahead: this piece or the one from Hold, and then the best use of the piece after it.
   // Pauses (yields) after every look at a board, so that slow devices can spread the work.
-  function* lookAhead(player, count, mayHold = player.canHold) {
+  function* lookAhead(player, count, { mayHold = player.canHold, simple = false } = {}) {
     const { game, piece, hold, queue } = player;
     const starts = [{ from: player, swap: false, then: [queue[0], hold || queue[1]] }];
     if (mayHold) {
@@ -172,7 +185,7 @@
     }
     const options = [];
     for (const { from, swap, then } of starts) {
-      for (const place of places(from)) {
+      for (const place of choices(from, simple)) {
         const after = landed(game, place.cells);
         options.push({ key: place.key, swap, then, after, value: after ? judge(after) : LOST });
       }
@@ -187,7 +200,7 @@
       for (const type of new Set(option.then)) {
         const next = imagine(player, board, type);
         if (next) {
-          for (const place of places(next)) {
+          for (const place of choices(next, simple)) {
             const after = landed(next.game, place.cells);
             if (after) value = Math.max(value, judge(after));
           }
@@ -274,11 +287,13 @@
     }
   }
 
-  // Gives a person tips: where the expert would put the piece, or that it would use Hold.
+  // Gives a person tips: where the expert would put the piece, or that it would use Hold. Only simple
+  // places: sliding or turning a block in under others is possible, but looks like a mistake.
   class Coach {
     constructor(player) {
       this.player = player;
       this.piece = null;
+      this.y = 0; // where the block was at the last update
       this.thought = null;
       this.tip = null; // { cells, swap }: the best place for this piece, and whether Hold is better still
       this.given = 0;
@@ -287,8 +302,9 @@
 
     // There is always a place to show, also for players who do not want to use Hold.
     * think() {
-      const best = yield* lookAhead(this.player, LEVELS.expert.ahead);
-      const place = best.swap ? yield* lookAhead(this.player, LEVELS.expert.ahead, false) : best;
+      const { ahead } = LEVELS.expert;
+      const best = yield* lookAhead(this.player, ahead, { simple: true });
+      const place = best.swap ? yield* lookAhead(this.player, ahead, { simple: true, mayHold: false }) : best;
       return { cells: place.key.split(',').map(Number), swap: best.swap };
     }
 
@@ -300,7 +316,15 @@
         this.piece = player.piece;
         this.tip = null;
         this.thought = this.think();
+      } else if (this.tip && this.y !== player.piece.y) {
+        // The block fell on. If it can no longer get to the place, find another one.
+        const key = this.tip.cells.join();
+        if (!places(player).some((p) => p.key === key)) {
+          this.tip = null;
+          this.thought = this.think();
+        }
       }
+      this.y = player.piece.y;
       for (let i = 0; i < 2 && this.thought; i++) {
         const { done, value } = this.thought.next();
         if (!done) continue;

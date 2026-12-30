@@ -155,6 +155,36 @@ test('tips: there is always a place for the falling piece, also when Hold is bet
   assert.ok(seen.true > 5 && seen.false > 5, JSON.stringify(seen));
 });
 
+test('tips: no place under an overhang while there is another one', () => {
+  const game = new Game({ random: numbers(12) });
+  const [player] = game.players;
+  const coach = new Coach(player);
+  for (let i = 0; i < 60 && !game.over; i++) {
+    for (let k = 0; k < 12; k++) coach.update();
+    const { cells } = coach.tip;
+    const covered = cells.some((c) => game.board.some((row, y) => y < Math.floor(c / 10) && row[c % 10]));
+    assert.ok(!covered, `piece ${i}`);
+    const all = places(player);
+    Object.assign(player.piece, all[(i * 7) % all.length].at.piece); // plays badly, so holes appear
+    player.lock();
+  }
+});
+
+test('tips: a new place when the block has fallen past the old one', () => {
+  const game = new Game({ random: numbers(12) });
+  fill(game, Array(12).fill('....X.....')); // a tower in the middle
+  const [player] = game.players;
+  player.spawn('O');
+  const coach = new Coach(player);
+  for (let k = 0; k < 12; k++) coach.update();
+  const left = Math.min(...coach.tip.cells.map((c) => c % 10)) < 4;
+  player.piece.x = left ? 6 : 1; // on the other side of the tower, and too low to cross it
+  player.piece.y = 15;
+  for (let k = 0; k < 12; k++) coach.update();
+  assert.ok(places(player).some((p) => p.key === coach.tip.cells.join()));
+  assert.strictEqual(Math.min(...coach.tip.cells.map((c) => c % 10)) < 4, !left);
+});
+
 test('tips: other places and pieces dropped before the tip do not count as followed', () => {
   const game = new Game({ random: numbers(6) });
   const [player] = game.players;
