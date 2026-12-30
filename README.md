@@ -85,6 +85,8 @@ With two players, player 1 uses the left half of the screen and player 2 the rig
 On a touch screen: swipe sideways to move, tap to rotate, drag down for a soft drop, flick down
 for a hard drop, tap the Hold box to hold. Pause and Sound have buttons.
 
+Clearing two or more lines at once sets off fireworks, unless the device is set to reduce motion.
+
 The level goes up every 10 lines and the pieces fall faster. The browser remembers the best score.
 
 ## Files
@@ -95,6 +97,7 @@ The level goes up every 10 lines and the pieces fall faster. The browser remembe
 - `scores.js`, `firestore.rules`: the worldwide top 10 and its database rules
 - `lib/`: PeerJS 1.5.5 and qrcode-generator 2.0.4, both under the MIT license, loaded only for two devices
 - `ui.js`: drawing, keyboard, touch and game loop
+- `fireworks.js`: the fireworks for two or more lines at once
 - `music.js`: the sound effects and the music, the folk song "Korobeiniki", synthesized in the browser (no audio files)
 - `qr.svg`: QR code of the public address, shown on computers so a phone can open the game
-- `engine.test.js`, `bot.test.js`, `music.test.js`, `net.test.js`, `scores.test.js`: tests, run with `node --test` (Node 18 or later)
+- `engine.test.js`, `bot.test.js`, `fireworks.test.js`, `music.test.js`, `net.test.js`, `scores.test.js`: tests, run with `node --test` (Node 18 or later)

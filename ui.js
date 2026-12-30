@@ -10,6 +10,8 @@
   const DRAG_START = 12; // px a finger travels before a tap becomes a swipe
   const TAP_MS = 300;
   const FLICK_MS = 250;
+  // Some people get dizzy from moving pictures and switch them off on their device.
+  const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const TOUCH = matchMedia('(pointer: coarse)').matches;
   // The game's first name. Changing these keys would lose the saved best score.
   const BEST_KEYS = { one: 'tetris.best', team: 'tetris.best2' }; // two boards: the winner counts, not the score
@@ -33,6 +35,7 @@
   let mode = 'one';
   let games = [new Game()]; // one per board
   let players = games[0].players; // everyone who plays, on whichever board
+  let shows = []; // fireworks, one per board
   let state = 'ready'; // ready, lobby, countdown, playing, paused, over
   let last = 0;
   let inputs = []; // per player: side keys now down (latest last), repeat timer, finger on the field
@@ -84,7 +87,7 @@
     games.forEach((game, i) => {
       ctx.save();
       ctx.translate(i * (game.cols + GAP) * CELL, 0);
-      drawGame(game);
+      drawGame(game, shows[i]);
       ctx.restore();
     });
     if (games.length === 2) {
@@ -96,7 +99,7 @@
     }
   }
 
-  function drawGame(game) {
+  function drawGame(game, show) {
     ctx.strokeStyle = '#252b39';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -108,6 +111,7 @@
       if (type) block(ctx, x * CELL, (y - HIDDEN) * CELL, CELL, COLORS[type]);
     }));
     if (state === 'ready' || state === 'lobby') return;
+    if (show) show.draw(ctx, CELL); // behind the falling pieces, so those stay easy to see
 
     // A red bar as high as the rows about to come in.
     const warning = Math.min(game.incoming, ROWS - HIDDEN) * CELL;
@@ -252,7 +256,13 @@
       games = [new Game({ players: mode === 'team' ? 2 : 1 })];
     }
     players = games.flatMap((game) => game.players);
-    for (const game of games) game.onLock = (lines) => music.landed(lines);
+    shows = games.map((game) => new Show.Fireworks(game.cols, ROWS - HIDDEN));
+    games.forEach((game, i) => {
+      game.onLock = (lines) => {
+        music.landed(lines);
+        if (!CALM) shows[i].launch(lines);
+      };
+    });
     if (mode === 'online') games[0].onAttack = (rows) => link.send({ type: 'attack', rows });
     if (mode === 'versus') {
       const [a, b] = games;
@@ -850,6 +860,7 @@
       if (mode === 'online') sendBoard(now);
       if (games.some((game) => game.over) || (bot && bot.game.over)) endGame();
     }
+    if (state === 'playing' || state === 'over') for (const show of shows) show.update(ms);
     draw();
   }
   if (TOUCH) $('message').textContent = 'Tap to start';
