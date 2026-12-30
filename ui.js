@@ -138,7 +138,6 @@
       if (on) fn((p.x + x) * CELL, (py + y - HIDDEN) * CELL);
     }));
     if (!game.over) {
-      drawTip();
       ctx.lineWidth = 4;
       for (const player of game.players) {
         const color = COLORS[player.piece.type];
@@ -148,6 +147,7 @@
           playerNumber(player, x, y, color);
         });
       }
+      drawTip(); // over the landing outline, which may be in the same place
     }
     for (const player of game.players) {
       each(player.piece, player.piece.y, (x, y) => {
@@ -162,9 +162,9 @@
   // White and dashed, so it cannot be taken for the landing outline in the colour of the piece.
   function drawTip() {
     const tip = currentTip();
-    if (!tip || tip.swap) return;
+    if (!tip) return;
     ctx.save();
-    ctx.fillStyle = 'rgb(255 255 255 / .22)';
+    ctx.fillStyle = 'rgb(255 255 255 / .35)';
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 5;
     ctx.setLineDash([14, 9]);
@@ -173,6 +173,13 @@
       const y = (Math.floor(cell / COLS) - HIDDEN) * CELL;
       ctx.fillRect(x + 3, y + 3, CELL - 6, CELL - 6);
       ctx.strokeRect(x + 5, y + 5, CELL - 10, CELL - 10);
+    }
+    if (tip.swap) {
+      const middle = board.width / 2;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(middle - 250, 5 * CELL, 500, 84);
+      ctx.fillStyle = '#12151c';
+      ctx.fillText(TOUCH ? 'Better: tap Hold' : 'Better: Hold (C)', middle, 5 * CELL + 45);
     }
     ctx.restore();
   }
@@ -342,7 +349,7 @@
   }
 
   // Back to the first screen, to change the kind of game.
-  function menu(title = 'Falling Blocks', message = TOUCH ? 'Tap to start' : 'Press a number from 1 to 6') {
+  function menu(title = 'Falling Blocks', message = TOUCH ? 'Tap to start' : 'Press a number from 1 to 7') {
     if (link) link.leave();
     link = null;
     music.stop();
@@ -651,7 +658,8 @@
 
   const chooseMode = (newMode) => {
     if (state !== 'ready' && (state !== 'over' || framed())) return;
-    if (newMode === 'online') openLobby();
+    if (newMode === 'watch') location.href = 'watch.html';
+    else if (newMode === 'online') openLobby();
     else if (newMode === 'computer') chooseLevel();
     else start(newMode);
   };
@@ -674,6 +682,8 @@
     Numpad5: number('computer'),
     Digit6: number('tips'),
     Numpad6: number('tips'),
+    Digit7: number('watch'),
+    Numpad7: number('watch'),
     KeyT: () => { if (mode === 'tips') setTips(!tipsOn); },
     KeyM: () => setMuted(!music.muted),
     // On two devices only a finished round can be restarted, by both. With two players R is next to player 1's keys, so it works only after a pause.
@@ -800,7 +810,7 @@
   onClick('play6', () => chooseMode('tips'));
   onClick('tips', () => setTips(!tipsOn));
   for (const name of Object.keys(Computer.LEVELS)) onClick(name, () => startLevel(name));
-  onClick('watch', () => { location.href = 'watch.html'; });
+  onClick('watch', () => chooseMode('watch'));
   onClick('closeLevels', () => menu());
   onClick('otherLevel', chooseLevel);
   onClick('continue', continueBoth);

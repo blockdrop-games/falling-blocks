@@ -60,13 +60,13 @@ with two boards, with the one-player keys. There are four levels:
 The computer uses the same moves as a person and gets the same blocks. Below Expert it does not look
 at the next block and never uses Hold. Speed and mistakes are set in `LEVELS` in `bot.js`.
 
-"Watch it play" opens `watch.html`: all levels play at the same time, with the same blocks, and
+"Watch the computer play" on the start screen opens `watch.html`: all levels play at the same time, with the same blocks, and
 their results are shown below the boards.
 
 ## One player with tips
 
 The one-player game with help: white dashed cells show where the computer's Expert level would put the
-block. If it would use Hold instead, the Hold box gets a white dashed frame and says "Hold now".
+block. If Hold would be better still, the board says so and the Hold box gets a white dashed frame.
 T or the Tips button switches the tips off and on. At the end you see how many you followed. Scores
 made with help do not count as the best score.
 

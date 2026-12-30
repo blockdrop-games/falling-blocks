@@ -138,6 +138,14 @@
     .buttons { grid-area: buttons; }
   }
 
+  /* Small phone upright: the start screen has many buttons. */
+  @media (max-width: 640px) and (max-height: 700px) {
+    #overlay { gap: 8px; }
+    #modes { gap: 7px; }
+    #modes button { padding: 7px 22px; }
+    #title { font-size: 28px; }
+  }
+
   /* Phone sideways: everything beside the field, buttons first. */
   @media (pointer: coarse) and (max-height: 500px) and (min-width: 641px) {
     body { place-items: start center; }
@@ -151,7 +159,7 @@
     #rival { width: 50px; grid-area: board; }
     #rivalScore { margin: 0; grid-area: score; }
     #title { font-size: 26px; }
-    #modes, #levels { flex-direction: row; max-width: 460px; }
+    #modes, #levels { flex-direction: row; max-width: 520px; }
     #scores { flex-direction: row; }
     #scoreList { width: 400px; columns: 2; column-gap: 36px; }
     #overlay { gap: 8px; }
@@ -181,7 +189,7 @@
     <canvas id="board" width="720" height="1440" aria-label="Playing field"></canvas>
     <div id="overlay" data-section="modes">
       <div id="title">Falling Blocks</div>
-      <div id="message">Press a number from 1 to 6</div>
+      <div id="message">Press a number from 1 to 7</div>
       <div class="row column" id="modes">
         <button id="play">1 player</button>
         <button id="play2">2 players, one board</button>
@@ -189,6 +197,7 @@
         <button id="play4">2 players, two devices</button>
         <button id="play5">Against the computer</button>
         <button id="play6">1 player with tips</button>
+        <button id="watch" class="quiet">Watch the computer play</button>
         <button id="showScores" class="quiet" hidden>Top 10</button>
       </div>
       <div class="row column" id="levels" hidden>
@@ -196,7 +205,6 @@
         <button id="medium">Medium</button>
         <button id="hard">Hard</button>
         <button id="expert">Expert</button>
-        <button id="watch" class="back">Watch it play</button>
         <button id="closeLevels" class="back">Back</button>
       </div>
       <form class="row column" id="submit" hidden>

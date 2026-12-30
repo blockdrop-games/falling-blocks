@@ -162,10 +162,10 @@
 
   // Thinks ahead: this piece or the one from Hold, and then the best use of the piece after it.
   // Pauses (yields) after every look at a board, so that slow devices can spread the work.
-  function* lookAhead(player, count) {
+  function* lookAhead(player, count, mayHold = player.canHold) {
     const { game, piece, hold, queue } = player;
     const starts = [{ from: player, swap: false, then: [queue[0], hold || queue[1]] }];
-    if (player.canHold) {
+    if (mayHold) {
       const type = hold || queue[0];
       const from = type === piece.type ? null : imagine(player, game.board, type);
       if (from) starts.push({ from, swap: true, then: [hold ? queue[0] : queue[1], piece.type] });
@@ -280,9 +280,16 @@
       this.player = player;
       this.piece = null;
       this.thought = null;
-      this.tip = null; // { cells, swap }; with swap the cells are for the piece from Hold
+      this.tip = null; // { cells, swap }: the best place for this piece, and whether Hold is better still
       this.given = 0;
       this.followed = 0;
+    }
+
+    // There is always a place to show, also for players who do not want to use Hold.
+    * think() {
+      const best = yield* lookAhead(this.player, LEVELS.expert.ahead);
+      const place = best.swap ? yield* lookAhead(this.player, LEVELS.expert.ahead, false) : best;
+      return { cells: place.key.split(',').map(Number), swap: best.swap };
     }
 
     // Call this for every picture; the work is spread over several.
@@ -292,13 +299,13 @@
       if (this.piece !== player.piece) {
         this.piece = player.piece;
         this.tip = null;
-        this.thought = lookAhead(player, LEVELS.expert.ahead);
+        this.thought = this.think();
       }
       for (let i = 0; i < 2 && this.thought; i++) {
         const { done, value } = this.thought.next();
         if (!done) continue;
         this.thought = null;
-        if (value.after) this.tip = { cells: value.key.split(',').map(Number), swap: value.swap };
+        this.tip = value;
       }
     }
 
@@ -307,7 +314,7 @@
       const { player, piece, tip } = this;
       if (!tip || piece !== player.piece) return; // faster than the tip
       this.given++;
-      if (!tip.swap && cellsOf(piece, player.game.cols).join() === tip.cells.join()) this.followed++;
+      if (cellsOf(piece, player.game.cols).join() === tip.cells.join()) this.followed++;
     }
   }
 

@@ -139,6 +139,22 @@ test('tips: a player who follows them all is counted right and does well', () =>
   assert.ok(game.lines * 10 >= coach.given * 4 - 60, 'the stack stays low');
 });
 
+test('tips: there is always a place for the falling piece, also when Hold is better', () => {
+  const game = new Game({ random: numbers(8) });
+  const [player] = game.players;
+  const coach = new Coach(player);
+  const seen = { true: 0, false: 0 };
+  for (let i = 0; i < 80 && !game.over; i++) {
+    for (let k = 0; k < 12; k++) coach.update();
+    const place = places(player).find((p) => p.key === coach.tip.cells.join());
+    assert.ok(place, `piece ${i}`);
+    seen[coach.tip.swap]++;
+    Object.assign(player.piece, place.at.piece); // never uses Hold
+    player.lock();
+  }
+  assert.ok(seen.true > 5 && seen.false > 5, JSON.stringify(seen));
+});
+
 test('tips: other places and pieces dropped before the tip do not count as followed', () => {
   const game = new Game({ random: numbers(6) });
   const [player] = game.players;
