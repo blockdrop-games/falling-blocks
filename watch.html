@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Falling Blocks: watch the computer</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 16px; background: #12151c; color: #e8ebf2; font: 16px/1.4 "Segoe UI", system-ui, sans-serif;
+    --board: min((100vw - 150px) / 4, 190px, max(110px, (100vh - 430px) / 2));
+  }
+  main { width: fit-content; margin: 0 auto; }
+  h1 { margin: 0 0 12px; font-size: 24px; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 16px; }
+  button, select, .button {
+    font: inherit; font-weight: 600; padding: 8px 14px; border: 0; border-radius: 6px;
+    background: #2b3244; color: #e8ebf2; cursor: pointer; text-decoration: none;
+  }
+  button:hover, select:hover, .button:hover { background: #3a435a; }
+  :focus-visible { outline: 3px solid #f2c230; outline-offset: 2px; }
+  .button { background: #f2c230; color: #1a1e28; }
+  .button:hover { background: #ffd65a; }
+  input { width: 18px; height: 18px; vertical-align: -3px; accent-color: #f2c230; }
+  table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 4px 6px; text-align: center; }
+  tbody th { text-align: left; font-weight: 400; color: #98a1b5; font-size: 14px; }
+  tbody td { font-weight: 600; }
+  tbody tr { border-top: 1px solid #252b39; }
+  tbody .total > * { background: #1a1e28; }
+  canvas { display: block; width: var(--board); background: #1a1e28; outline: 2px solid #343b4d; }
+  .note { max-width: 720px; color: #98a1b5; font-size: 14px; }
+  @media (max-width: 640px) {
+    body { padding: 10px; --board: calc((100vw - 142px) / 4); }
+    th, td { padding: 4px; }
+    tbody th { font-size: 13px; width: 86px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Watch the computer</h1>
+  <div class="controls">
+    <a class="button" href="index.html">Back to the game</a>
+    <button id="pause">Pause</button>
+    <button id="restart">Start again</button>
+    <label>Speed
+      <select id="speed">
+        <option value="1">1×</option>
+        <option value="2">2×</option>
+        <option value="5">5×</option>
+        <option value="10">10×</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="junk" checked> Grey rows, more and more</label>
+  </div>
+  <table>
+    <thead>
+      <tr><td></td><th scope="col">Easy</th><th scope="col">Medium</th><th scope="col">Hard</th><th scope="col">Expert</th></tr>
+      <tr>
+        <td></td>
+        <td><canvas data-level="easy" width="240" height="480" aria-label="Board of the level Easy"></canvas></td>
+        <td><canvas data-level="medium" width="240" height="480" aria-label="Board of the level Medium"></canvas></td>
+        <td><canvas data-level="hard" width="240" height="480" aria-label="Board of the level Hard"></canvas></td>
+        <td><canvas data-level="expert" width="240" height="480" aria-label="Board of the level Expert"></canvas></td>
+      </tr>
+    </thead>
+    <tbody>
+      <tr data-result="blocks"><th scope="row">Blocks placed</th></tr>
+      <tr data-result="lines"><th scope="row">Lines cleared</th></tr>
+      <tr data-result="fours"><th scope="row">Four at once</th></tr>
+      <tr data-result="holes"><th scope="row">Holes now</th></tr>
+      <tr data-result="speed"><th scope="row">Blocks per second</th></tr>
+      <tr data-result="sent"><th scope="row">Rows sent per minute</th></tr>
+      <tr data-result="thinking"><th scope="row">Thinking per block, ms</th></tr>
+      <tr data-result="games" class="total"><th scope="row">Finished games</th></tr>
+      <tr data-result="average" class="total"><th scope="row">Average blocks per game</th></tr>
+    </tbody>
+  </table>
+  <p class="note">All levels get the same blocks in the same order. After a game ends, the next one starts by itself.
+    The last two rows compare the levels best: they count every finished game.</p>
+</main>
+<script src="engine.js"></script>
+<script src="net.js"></script>
+<script src="bot.js"></script>
+<script src="watch.js"></script>
+</body>
+</html>

@@ -74,8 +74,9 @@ test('every level plays by the rules, also with extra rows and high speed', () =
 });
 
 test('a person has time to think: the first move comes after a pause', () => {
-  for (const [level, { think }] of Object.entries(LEVELS)) {
-    const game = new Game();
+  for (let i = 0; i < 40; i++) for (const [level, { think }] of Object.entries(LEVELS)) {
+    const game = new Game({ random: numbers(i + 1) });
+    game.players[0].spawn();
     const bot = new Bot(game, level);
     const start = JSON.stringify(game.players[0].piece);
     for (let t = 0; t <= think - 16; t += 16) bot.update(16);

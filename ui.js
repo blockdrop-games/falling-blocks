@@ -754,6 +754,7 @@
   onClick('play4', () => chooseMode('online'));
   onClick('play5', () => chooseMode('computer'));
   for (const name of Object.keys(Computer.LEVELS)) onClick(name, () => startLevel(name));
+  onClick('watch', () => { location.href = 'watch.html'; });
   onClick('closeLevels', () => menu());
   onClick('otherLevel', chooseLevel);
   onClick('continue', continueBoth);

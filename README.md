@@ -60,6 +60,9 @@ with two boards, with the one-player keys. There are four levels:
 The computer uses the same moves as a person and gets the same blocks. Below Expert it does not look
 at the next block and never uses Hold. Speed and mistakes are set in `LEVELS` in `bot.js`.
 
+"Watch it play" opens `watch.html`: all levels play at the same time, with the same blocks, and
+their results are shown below the boards.
+
 ## Two devices
 
 Each player uses their own phone, tablet or computer and sees the other board in a small frame.
@@ -94,6 +97,7 @@ The level goes up every 10 lines and the pieces fall faster. The browser remembe
 
 - `engine.js`: the rules (pieces, rotation, scoring, levels)
 - `bot.js`: the computer opponent
+- `watch.html`, `watch.js`: the page to watch the computer and compare its levels
 - `net.js`: the connection between two devices and the messages they send
 - `scores.js`, `firestore.rules`: the worldwide top 10 and its database rules
 - `lib/`: PeerJS 1.5.5 and qrcode-generator 2.0.4, both under the MIT license, loaded only for two devices
@@ -101,4 +105,4 @@ The level goes up every 10 lines and the pieces fall faster. The browser remembe
 - `fireworks.js`: the fireworks for two or more lines at once
 - `music.js`: the sound effects and the music, the folk song "Korobeiniki", synthesized in the browser (no audio files)
 - `qr.svg`: QR code of the public address, shown on computers so a phone can open the game
-- `engine.test.js`, `bot.test.js`, `fireworks.test.js`, `music.test.js`, `net.test.js`, `scores.test.js`: tests, run with `node --test` (Node 18 or later)
+- `engine.test.js`, `bot.test.js`, `fireworks.test.js`, `watch.test.js`, `music.test.js`, `net.test.js`, `scores.test.js`: tests, run with `node --test` (Node 18 or later)

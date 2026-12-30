@@ -206,6 +206,7 @@
       this.random = random;
       this.piece = null; // the one it is steering
       this.thought = null; // looking ahead, not finished yet
+      this.decision = null; // the result, until the pause for thinking is over
       this.wait = 0;
     }
 
@@ -228,7 +229,7 @@
     }
 
     decide({ key, swap }) {
-      this.thought = null;
+      this.decision = null;
       if (swap) {
         this.player.holdPiece();
         this.piece = this.player.piece;
@@ -262,9 +263,11 @@
       }
       for (let i = 0; i < 2 && this.thought; i++) {
         const { done, value } = this.thought.next();
-        if (done) this.decide(value);
+        if (done) { this.thought = null; this.decision = value; }
       }
       if (this.thought) { this.wait = Math.max(this.wait, 0); return; }
+      if (this.decision && this.wait <= 0) this.decide(this.decision);
+      if (this.decision) return;
       while (this.wait <= 0 && !this.game.over && this.piece === this.player.piece) this.act();
     }
   }
