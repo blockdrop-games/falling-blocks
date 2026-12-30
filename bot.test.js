@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { Bot, LEVELS, places, landed, judge, lookAhead } = require('./bot.js');
+const { Bot, LEVELS, places, landed, judge, lookAhead, Coach } = require('./bot.js');
 const { Game, ROWS } = require('./engine.js');
 
 // Numbers that look random but are the same in every run.
@@ -121,6 +121,37 @@ test('expert really uses Hold and lives on in a normal game', () => {
   player.holdPiece = function () { holds++; return holdPiece.call(this); };
   play(game, new Bot(game, 'expert'), 60000);
   assert.ok(!game.over && game.lines > 30 && holds > 10, `${game.lines} lines, ${holds} holds`);
+});
+
+test('tips: a player who follows them all is counted right and does well', () => {
+  const game = new Game({ random: numbers(6) });
+  const [player] = game.players;
+  const coach = new Coach(player);
+  game.onLock = () => coach.landed();
+  for (let i = 0; i < 150; i++) {
+    do coach.update(); while (!coach.tip);
+    if (coach.tip.swap) { player.holdPiece(); continue; }
+    Object.assign(player.piece, places(player).find((p) => p.key === coach.tip.cells.join()).at.piece);
+    player.lock();
+  }
+  assert.ok(!game.over && coach.given > 80);
+  assert.strictEqual(coach.followed, coach.given);
+  assert.ok(game.lines * 10 >= coach.given * 4 - 60, 'the stack stays low');
+});
+
+test('tips: other places and pieces dropped before the tip do not count as followed', () => {
+  const game = new Game({ random: numbers(6) });
+  const [player] = game.players;
+  const coach = new Coach(player);
+  game.onLock = () => coach.landed();
+  coach.update();
+  player.hardDrop();
+  assert.deepStrictEqual([coach.given, coach.followed], [0, 0]);
+  do coach.update(); while (!coach.tip);
+  const other = places(player).find((p) => p.key !== coach.tip.cells.join());
+  Object.assign(player.piece, other.at.piece);
+  player.lock();
+  assert.deepStrictEqual([coach.given, coach.followed], [1, 0]);
 });
 
 test('hard beats easy', () => {

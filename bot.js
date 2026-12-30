@@ -94,6 +94,9 @@
   };
   const spot = (piece) => (piece.y * 4 + piece.rot) * 32 + piece.x + 8;
 
+  // The board cells under a piece, as numbers counted row by row.
+  const cellsOf = ({ m, x, y }, cols) => m.flatMap((row, dy) => row.flatMap((on, dx) => (on ? [(y + dy) * cols + x + dx] : [])));
+
   // Every place where the player's piece can come to rest, with the moves that lead there.
   // Tries the real moves on a copy, so the rules live only in engine.js.
   function places(player) {
@@ -107,8 +110,7 @@
     for (const at of todo) { // grows while it runs
       copy.piece = at.piece;
       if (copy.grounded()) {
-        const { m, x, y } = at.piece;
-        const cells = m.flatMap((row, dy) => row.flatMap((on, dx) => (on ? [(y + dy) * cols + x + dx] : [])));
+        const cells = cellsOf(at.piece, cols);
         const key = cells.join();
         if (!found.has(key)) found.set(key, { key, cells, at });
       }
@@ -272,7 +274,44 @@
     }
   }
 
-  const api = { Bot, LEVELS, judge, places, landed, lookAhead };
+  // Gives a person tips: where the expert would put the piece, or that it would use Hold.
+  class Coach {
+    constructor(player) {
+      this.player = player;
+      this.piece = null;
+      this.thought = null;
+      this.tip = null; // { cells, swap }; with swap the cells are for the piece from Hold
+      this.given = 0;
+      this.followed = 0;
+    }
+
+    // Call this for every picture; the work is spread over several.
+    update() {
+      const { player } = this;
+      if (player.game.over) return;
+      if (this.piece !== player.piece) {
+        this.piece = player.piece;
+        this.tip = null;
+        this.thought = lookAhead(player, LEVELS.expert.ahead);
+      }
+      for (let i = 0; i < 2 && this.thought; i++) {
+        const { done, value } = this.thought.next();
+        if (!done) continue;
+        this.thought = null;
+        if (value.after) this.tip = { cells: value.key.split(',').map(Number), swap: value.swap };
+      }
+    }
+
+    // Call this when the piece has landed.
+    landed() {
+      const { player, piece, tip } = this;
+      if (!tip || piece !== player.piece) return; // faster than the tip
+      this.given++;
+      if (!tip.swap && cellsOf(piece, player.game.cols).join() === tip.cells.join()) this.followed++;
+    }
+  }
+
+  const api = { Bot, LEVELS, judge, places, landed, lookAhead, Coach };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Computer = api;
 })(this);

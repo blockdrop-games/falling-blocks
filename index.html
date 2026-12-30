@@ -66,6 +66,7 @@
   button:hover { background: #ffd65a; }
   button:focus-visible { outline: 3px solid #e8ebf2; outline-offset: 2px; }
   .hold button { display: block; padding: 0; background: none; }
+  .hold button.now { outline: 3px dashed #ffffff; }
   .buttons { display: flex; flex-direction: column; gap: 10px; }
   .buttons button, .quiet { background: #2b3244; color: #e8ebf2; padding: 10px 14px; }
   .buttons button:hover, .quiet:hover { background: #3a435a; }
@@ -79,7 +80,7 @@
     .touch { display: block; }
   }
   body:not(.two) .two-only, .two .one-only, body:not(.versus) .versus-only, .versus .team-only,
-  body:not(.framed) .framed-only, .framed .best, .framed aside dl { display: none; }
+  body:not(.framed) .framed-only, body:not(.tips) .tips-only, .tips .best, .framed .best, .framed aside dl { display: none; }
   #overlay:not([data-section="modes"]) .scan { display: none; }
   @media (max-height: 640px) { .scan { display: none; } }
   .player { font-size: 18px; color: #e8ebf2; margin: 0; }
@@ -143,6 +144,7 @@
     main { padding: 8px; }
     aside { gap: 6px; }
     .buttons { order: -1; }
+    .tips .buttons { flex-wrap: wrap; width: 130px; }
     .hold canvas, .next canvas, .nextLeft canvas { width: 72px; }
     .framed .next canvas { width: 60px; }
     .rival { display: grid; grid-template: "name score" auto "board board" auto / auto 1fr; gap: 0 8px; align-items: baseline; }
@@ -163,7 +165,7 @@
 <main>
   <aside>
     <h2 class="player two-only">Player 1</h2>
-    <div class="hold"><h2>Hold</h2><button id="holdButton" aria-label="Hold this piece"><canvas id="hold" width="120" height="80"></canvas></button></div>
+    <div class="hold"><h2 id="holdTitle">Hold</h2><button id="holdButton" aria-label="Hold this piece"><canvas id="hold" width="120" height="80"></canvas></button></div>
     <div class="nextLeft two-only"><h2>Next</h2><canvas id="nextLeft" width="120" height="80"></canvas></div>
     <div class="score"><h2>Score</h2><div class="value" id="score">0</div></div>
     <div class="best team-only"><h2>Best</h2><div class="value" id="best">0</div></div>
@@ -172,19 +174,21 @@
     <div class="buttons">
       <button id="pause">Pause</button>
       <button id="music">Sound: on</button>
+      <button id="tips" class="tips-only">Tips: on</button>
     </div>
   </aside>
   <div class="field">
     <canvas id="board" width="720" height="1440" aria-label="Playing field"></canvas>
     <div id="overlay" data-section="modes">
       <div id="title">Falling Blocks</div>
-      <div id="message">Press a number from 1 to 5</div>
+      <div id="message">Press a number from 1 to 6</div>
       <div class="row column" id="modes">
         <button id="play">1 player</button>
         <button id="play2">2 players, one board</button>
         <button id="play3">2 players, two boards</button>
         <button id="play4">2 players, two devices</button>
         <button id="play5">Against the computer</button>
+        <button id="play6">1 player with tips</button>
         <button id="showScores" class="quiet" hidden>Top 10</button>
       </div>
       <div class="row column" id="levels" hidden>
@@ -265,6 +269,7 @@
       <dt>C or Shift</dt><dd>Hold</dd>
       <dt>P or Esc</dt><dd>Pause</dd>
       <dt>R</dt><dd>Restart</dd>
+      <div class="tips-only"><dt>T</dt><dd>Tips on or off</dd></div>
       <dt>M</dt><dd>Sound on or off</dd>
     </dl>
     <dl class="touch">

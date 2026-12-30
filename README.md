@@ -2,9 +2,9 @@
 
 A falling-block puzzle game that runs in the browser. There is nothing to install or build.
 
-**Play:** double-click `index.html`, then choose one of the five games:
-one player, two players on one board, two players on two boards, two players on two devices, or
-against the computer.
+**Play:** double-click `index.html`, then choose one of the six games:
+one player, two players on one board, two players on two boards, two players on two devices,
+against the computer, or one player with tips.
 
 ## One player
 
@@ -63,6 +63,13 @@ at the next block and never uses Hold. Speed and mistakes are set in `LEVELS` in
 "Watch it play" opens `watch.html`: all levels play at the same time, with the same blocks, and
 their results are shown below the boards.
 
+## One player with tips
+
+The one-player game with help: white dashed cells show where the computer's Expert level would put the
+block. If it would use Hold instead, the Hold box gets a white dashed frame and says "Hold now".
+T or the Tips button switches the tips off and on. At the end you see how many you followed. Scores
+made with help do not count as the best score.
+
 ## Two devices
 
 Each player uses their own phone, tablet or computer and sees the other board in a small frame.
@@ -96,7 +103,7 @@ The level goes up every 10 lines and the pieces fall faster. The browser remembe
 ## Files
 
 - `engine.js`: the rules (pieces, rotation, scoring, levels)
-- `bot.js`: the computer opponent
+- `bot.js`: the computer opponent and the tips
 - `watch.html`, `watch.js`: the page to watch the computer and compare its levels
 - `net.js`: the connection between two devices and the messages they send
 - `scores.js`, `firestore.rules`: the worldwide top 10 and its database rules

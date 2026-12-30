@@ -17,6 +17,7 @@
   const BEST_KEYS = { one: 'tetris.best', team: 'tetris.best2' }; // two boards: the winner counts, not the score
   const MUTED_KEY = 'tetris.muted';
   const LEVEL_KEY = 'falling-blocks.level';
+  const TIPS_KEY = 'falling-blocks.tips';
   const NAME_KEY = 'falling-blocks.name';
   const PUBLIC_URL = 'https://blockdrop-games.github.io/falling-blocks/';
   const SEND_MS = 66; // how often the other device may get a new picture of the board
@@ -32,6 +33,7 @@
   // one: one player. team: two players on one board. versus: two boards, the last one playing wins.
   // online: like versus, but the other board is on another device.
   // computer: like versus, but the computer plays the other board. Both show it in the small frame.
+  // tips: one player, and the computer shows where it would put the piece.
   let mode = 'one';
   let games = [new Game()]; // one per board
   let players = games[0].players; // everyone who plays, on whichever board
@@ -49,6 +51,10 @@
   let bot = null;
   let level = 'easy';
 
+  // Playing with tips
+  let coach = null;
+  let tipsOn = true;
+
   let lastSent = { time: 0, text: '' };
   let inviteUrl = '';
 
@@ -56,6 +62,7 @@
   try {
     for (const n of Object.keys(best)) best[n] = Number(localStorage.getItem(BEST_KEYS[n])) || 0;
     setMuted(localStorage.getItem(MUTED_KEY) === '1');
+    setTips(localStorage.getItem(TIPS_KEY) !== '0');
     if (localStorage.getItem(LEVEL_KEY) in Computer.LEVELS) level = localStorage.getItem(LEVEL_KEY);
   } catch {}
 
@@ -63,6 +70,12 @@
     music.setMuted(muted);
     $('music').textContent = `Sound: ${muted ? 'off' : 'on'}`;
     try { localStorage.setItem(MUTED_KEY, muted ? '1' : '0'); } catch {}
+  }
+
+  function setTips(on) {
+    tipsOn = on;
+    $('tips').textContent = `Tips: ${on ? 'on' : 'off'}`;
+    try { localStorage.setItem(TIPS_KEY, on ? '1' : '0'); } catch {}
   }
 
   function block(c, x, y, size, color) {
@@ -125,6 +138,7 @@
       if (on) fn((p.x + x) * CELL, (py + y - HIDDEN) * CELL);
     }));
     if (!game.over) {
+      drawTip();
       ctx.lineWidth = 4;
       for (const player of game.players) {
         const color = COLORS[player.piece.type];
@@ -141,6 +155,26 @@
         playerNumber(player, x, y, '#12151c');
       });
     }
+  }
+
+  const currentTip = () => (coach && tipsOn && state !== 'ready' ? coach.tip : null);
+
+  // White and dashed, so it cannot be taken for the landing outline in the colour of the piece.
+  function drawTip() {
+    const tip = currentTip();
+    if (!tip || tip.swap) return;
+    ctx.save();
+    ctx.fillStyle = 'rgb(255 255 255 / .22)';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 5;
+    ctx.setLineDash([14, 9]);
+    for (const cell of tip.cells) {
+      const x = (cell % COLS) * CELL;
+      const y = (Math.floor(cell / COLS) - HIDDEN) * CELL;
+      ctx.fillRect(x + 3, y + 3, CELL - 6, CELL - 6);
+      ctx.strokeRect(x + 5, y + 5, CELL - 10, CELL - 10);
+    }
+    ctx.restore();
   }
 
   function drawPreview(canvas, types, dim) {
@@ -191,6 +225,10 @@
     } else {
       drawPreview($('next'), next(one, 3));
     }
+    const tip = currentTip();
+    const holdNow = Boolean(tip && tip.swap);
+    $('holdTitle').textContent = holdNow ? 'Hold now' : 'Hold';
+    $('holdButton').classList.toggle('now', holdNow);
     const [game, second] = games;
     $('score').textContent = game.score.toLocaleString();
     $('best').textContent = Math.max(best[mode] || 0, game.score).toLocaleString();
@@ -260,6 +298,7 @@
     games.forEach((game, i) => {
       game.onLock = (lines) => {
         music.landed(lines);
+        if (coach) coach.landed();
         if (!CALM) shows[i].launch(lines);
       };
     });
@@ -278,6 +317,8 @@
       game.onAttack = (rows) => { other.incoming += rows; };
       other.onAttack = (rows) => { game.incoming += rows; music.warning(); };
     }
+    coach = mode === 'tips' ? new Computer.Coach(players[0]) : null;
+    document.body.classList.toggle('tips', mode === 'tips');
     document.body.classList.toggle('two', players.length === 2);
     document.body.classList.toggle('versus', mode === 'versus');
     document.body.classList.toggle('framed', framed());
@@ -301,11 +342,11 @@
   }
 
   // Back to the first screen, to change the kind of game.
-  function menu(title = 'Falling Blocks', message = TOUCH ? 'Tap to start' : 'Press a number from 1 to 5') {
+  function menu(title = 'Falling Blocks', message = TOUCH ? 'Tap to start' : 'Press a number from 1 to 6') {
     if (link) link.leave();
     link = null;
     music.stop();
-    newGame(framed() ? 'one' : mode);
+    newGame(framed() || mode === 'tips' ? 'one' : mode);
     state = 'ready';
     show(title, message, 'modes');
   }
@@ -631,6 +672,9 @@
     Numpad4: number('online', 'expert'),
     Digit5: number('computer'),
     Numpad5: number('computer'),
+    Digit6: number('tips'),
+    Numpad6: number('tips'),
+    KeyT: () => { if (mode === 'tips') setTips(!tipsOn); },
     KeyM: () => setMuted(!music.muted),
     // On two devices only a finished round can be restarted, by both. With two players R is next to player 1's keys, so it works only after a pause.
     KeyR: () => { if (mode !== 'online' && (state === 'paused' || state === 'over' || (state === 'playing' && players.length === 1)) && !choosing()) start(); },
@@ -753,6 +797,8 @@
   onClick('play3', () => chooseMode('versus'));
   onClick('play4', () => chooseMode('online'));
   onClick('play5', () => chooseMode('computer'));
+  onClick('play6', () => chooseMode('tips'));
+  onClick('tips', () => setTips(!tipsOn));
   for (const name of Object.keys(Computer.LEVELS)) onClick(name, () => startLevel(name));
   onClick('watch', () => { location.href = 'watch.html'; });
   onClick('closeLevels', () => menu());
@@ -825,6 +871,10 @@
       return;
     }
     const { score } = games[0];
+    if (mode === 'tips') { // no best score, because the computer helped
+      show('Game over', `Score: ${score.toLocaleString()}. You followed ${coach.followed} of ${coach.given} tips`, 'modes');
+      return;
+    }
     const record = score > best[mode];
     saveBest();
     const text = `${record ? 'New best' : 'Score'}: ${score.toLocaleString()}`;
@@ -849,6 +899,7 @@
     if (state === 'playing') {
       repeatSideKeys(ms);
       for (const game of games) game.update(ms);
+      if (coach) coach.update();
       if (bot) {
         bot.update(ms);
         bot.game.update(ms);
