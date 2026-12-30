@@ -14,6 +14,7 @@
   // The game's first name. Changing these keys would lose the saved best score.
   const BEST_KEYS = { one: 'tetris.best', team: 'tetris.best2' }; // two boards: the winner counts, not the score
   const MUTED_KEY = 'tetris.muted';
+  const LEVEL_KEY = 'falling-blocks.level';
   const NAME_KEY = 'falling-blocks.name';
   const PUBLIC_URL = 'https://blockdrop-games.github.io/falling-blocks/';
   const SEND_MS = 66; // how often the other device may get a new picture of the board
@@ -28,6 +29,7 @@
   const best = { one: 0, team: 0 };
   // one: one player. team: two players on one board. versus: two boards, the last one playing wins.
   // online: like versus, but the other board is on another device.
+  // computer: like versus, but the computer plays the other board. Both show it in the small frame.
   let mode = 'one';
   let games = [new Game()]; // one per board
   let players = games[0].players; // everyone who plays, on whichever board
@@ -39,6 +41,11 @@
   let link = null;
   let rival = null; // the latest picture of the other board
   let countdownEnd = 0;
+
+  // Playing against the computer
+  let bot = null;
+  let level = 'easy';
+
   let lastSent = { time: 0, text: '' };
   let inviteUrl = '';
 
@@ -46,6 +53,7 @@
   try {
     for (const n of Object.keys(best)) best[n] = Number(localStorage.getItem(BEST_KEYS[n])) || 0;
     setMuted(localStorage.getItem(MUTED_KEY) === '1');
+    if (localStorage.getItem(LEVEL_KEY) in Computer.LEVELS) level = localStorage.getItem(LEVEL_KEY);
   } catch {}
 
   function setMuted(muted) {
@@ -153,7 +161,9 @@
     const c = canvas.getContext('2d');
     const size = canvas.width / COLS;
     c.clearRect(0, 0, canvas.width, canvas.height);
-    $('rivalName').textContent = link && link.silent ? 'No signal…' : 'Other player';
+    if (bot) rival = Net.encodeBoard(bot.game);
+    if (bot) $('rivalName').textContent = 'Computer';
+    else $('rivalName').textContent = link && link.silent ? 'No signal…' : 'Other player';
     $('rivalScore').textContent = (rival ? rival.score : 0).toLocaleString();
     if (!rival) return;
     [...rival.cells].forEach((cell, i) => {
@@ -166,7 +176,7 @@
 
   function draw() {
     drawBoards();
-    if (mode === 'online') drawRival();
+    if (framed()) drawRival();
     const [one, two] = players;
     const next = (player, count) => (state === 'ready' || state === 'lobby' ? [] : player.queue.slice(0, count));
     drawPreview($('hold'), one.hold ? [one.hold] : [], !one.canHold);
@@ -194,7 +204,9 @@
     try { localStorage.setItem(BEST_KEYS[mode], best[mode]); } catch {}
   }
 
-  const SECTIONS = ['modes', 'pauseButtons', 'invite', 'lobby', 'rematch', 'submit', 'scores'];
+  const framed = () => mode === 'online' || mode === 'computer';
+
+  const SECTIONS = ['modes', 'levels', 'pauseButtons', 'invite', 'lobby', 'rematch', 'submit', 'scores'];
 
   function show(title, message, section) {
     $('title').textContent = title;
@@ -224,11 +236,18 @@
   function newGame(newMode, seed) {
     saveBest();
     mode = newMode;
+    bot = null;
+    let other = null; // the computer's board
     if (mode === 'versus') {
       const random = sharedRandom();
       games = [new Game({ random: random() }), new Game({ random: random() })];
     } else if (mode === 'online') {
       games = [new Game({ random: Net.seededRandom(seed) })];
+    } else if (mode === 'computer') {
+      const random = sharedRandom();
+      games = [new Game({ random: random() })];
+      other = new Game({ random: random() });
+      bot = new Computer.Bot(other, level);
     } else {
       games = [new Game({ players: mode === 'team' ? 2 : 1 })];
     }
@@ -244,9 +263,14 @@
       a.onAttack = send(b);
       b.onAttack = send(a);
     }
+    if (bot) {
+      const [game] = games;
+      game.onAttack = (rows) => { other.incoming += rows; };
+      other.onAttack = (rows) => { game.incoming += rows; music.warning(); };
+    }
     document.body.classList.toggle('two', players.length === 2);
     document.body.classList.toggle('versus', mode === 'versus');
-    document.body.classList.toggle('online', mode === 'online');
+    document.body.classList.toggle('framed', framed());
     const cols = totalCols();
     document.body.style.setProperty('--tall', (ROWS - HIDDEN) / cols);
     board.width = cols * CELL;
@@ -267,13 +291,28 @@
   }
 
   // Back to the first screen, to change the kind of game.
-  function menu(title = 'Falling Blocks', message = TOUCH ? 'Tap to start' : 'Press 1, 2, 3 or 4 to start') {
+  function menu(title = 'Falling Blocks', message = TOUCH ? 'Tap to start' : 'Press a number from 1 to 5') {
     if (link) link.leave();
     link = null;
     music.stop();
-    newGame(mode === 'online' ? 'one' : mode);
+    newGame(framed() ? 'one' : mode);
     state = 'ready';
     show(title, message, 'modes');
+  }
+
+  // ---- Against the computer ----
+
+  const choosing = () => !$('overlay').hidden && !$('levels').hidden;
+
+  function chooseLevel() {
+    for (const name of Object.keys(Computer.LEVELS)) $(name).classList.toggle('quiet', name !== level);
+    show('Computer', TOUCH ? 'How good should it be?' : 'Press 1, 2 or 3', 'levels');
+  }
+
+  function startLevel(name) {
+    level = name;
+    try { localStorage.setItem(LEVEL_KEY, level); } catch {}
+    start('computer');
   }
 
   // ---- Top scores ----
@@ -422,6 +461,7 @@
   }
 
   function again() {
+    if (state === 'over' && mode === 'computer') { start(); return; }
     if (state !== 'over' || !link) return;
     if (link.isHost) startRound();
     else link.send({ type: 'again' });
@@ -474,6 +514,7 @@
     state = 'over';
     music.stop();
     const theirs = rival ? rival.score : 0;
+    $('otherLevel').hidden = true;
     show(title, `You: ${games[0].score.toLocaleString()}, other player: ${theirs.toLocaleString()}`, 'rematch');
   }
 
@@ -511,14 +552,15 @@
   }
 
   function togglePause() {
-    if (state === 'lobby') menu();
+    if (state === 'lobby' || choosing()) menu();
     else if (state === 'paused') continueBoth();
     else pauseBoth();
   }
 
   function primary() {
-    if (state === 'paused') continueBoth();
-    else if (mode === 'online') again();
+    if (choosing()) startLevel(level);
+    else if (state === 'paused') continueBoth();
+    else if (framed()) again();
     else if (state === 'ready' || state === 'over') start();
   }
 
@@ -557,23 +599,31 @@
   const keys = () => PLAYER_KEYS[players.length];
 
   const chooseMode = (newMode) => {
-    if (state !== 'ready' && (state !== 'over' || mode === 'online')) return;
+    if (state !== 'ready' && (state !== 'over' || framed())) return;
     if (newMode === 'online') openLobby();
+    else if (newMode === 'computer') chooseLevel();
     else start(newMode);
+  };
+  // The numbers choose a game, or a level while the levels are shown.
+  const number = (newMode, name) => () => {
+    if (!choosing()) chooseMode(newMode);
+    else if (name) startLevel(name);
   };
   const GAME_KEYS = {
     Enter: primary,
-    Digit1: () => chooseMode('one'),
-    Numpad1: () => chooseMode('one'),
-    Digit2: () => chooseMode('team'),
-    Numpad2: () => chooseMode('team'),
-    Digit3: () => chooseMode('versus'),
-    Numpad3: () => chooseMode('versus'),
-    Digit4: () => chooseMode('online'),
-    Numpad4: () => chooseMode('online'),
+    Digit1: number('one', 'easy'),
+    Numpad1: number('one', 'easy'),
+    Digit2: number('team', 'medium'),
+    Numpad2: number('team', 'medium'),
+    Digit3: number('versus', 'hard'),
+    Numpad3: number('versus', 'hard'),
+    Digit4: number('online'),
+    Numpad4: number('online'),
+    Digit5: number('computer'),
+    Numpad5: number('computer'),
     KeyM: () => setMuted(!music.muted),
     // On two devices only a finished round can be restarted, by both. With two players R is next to player 1's keys, so it works only after a pause.
-    KeyR: () => { if (mode !== 'online' && (state === 'paused' || state === 'over' || (state === 'playing' && mode === 'one'))) start(); },
+    KeyR: () => { if (mode !== 'online' && (state === 'paused' || state === 'over' || (state === 'playing' && players.length === 1)) && !choosing()) start(); },
     KeyP: togglePause,
     Escape: togglePause,
   };
@@ -692,6 +742,10 @@
   onClick('play2', () => chooseMode('team'));
   onClick('play3', () => chooseMode('versus'));
   onClick('play4', () => chooseMode('online'));
+  onClick('play5', () => chooseMode('computer'));
+  for (const name of Object.keys(Computer.LEVELS)) onClick(name, () => startLevel(name));
+  onClick('closeLevels', () => menu());
+  onClick('otherLevel', chooseLevel);
   onClick('continue', continueBoth);
   onClick('restart', () => start());
   onClick('menu', () => menu());
@@ -746,6 +800,13 @@
       if (link) endOnline('You lose'); // sending can show that the connection is gone
       return;
     }
+    if (mode === 'computer') {
+      const [mine, other] = [games[0], bot.game];
+      const title = mine.over && other.over ? 'Draw' : `You ${mine.over ? 'lose' : 'win'}`;
+      $('otherLevel').hidden = false;
+      show(title, `You: ${mine.score.toLocaleString()}, computer (${level}): ${other.score.toLocaleString()}`, 'rematch');
+      return;
+    }
     if (mode === 'versus') {
       const [a, b] = games;
       const title = a.over && b.over ? 'Draw' : `Player ${a.over ? 2 : 1} wins`;
@@ -777,13 +838,17 @@
     if (state === 'playing') {
       repeatSideKeys(ms);
       for (const game of games) game.update(ms);
+      if (bot) {
+        bot.update(ms);
+        bot.game.update(ms);
+      }
       // A drag down ends with its piece, so the next one does not race down too.
       inputs.forEach(({ touch }, i) => {
         if (touch && touch.mode === 'down' && players[i].piece !== touch.piece) players[i].softDrop = false;
       });
       music.level = Math.max(...games.map((game) => game.level));
       if (mode === 'online') sendBoard(now);
-      if (games.some((game) => game.over)) endGame();
+      if (games.some((game) => game.over) || (bot && bot.game.over)) endGame();
     }
     draw();
   }

@@ -69,6 +69,8 @@
   .buttons { display: flex; flex-direction: column; gap: 10px; }
   .buttons button, .quiet { background: #2b3244; color: #e8ebf2; padding: 10px 14px; }
   .buttons button:hover, .quiet:hover { background: #3a435a; }
+  .back { background: none; color: #98a1b5; }
+  .back:hover { background: #2b3244; }
   .touch { display: none; }
   .scan { margin-top: 18px; font-size: 14px; }
   .scan img { display: block; margin: 0 auto 8px; border-radius: 6px; }
@@ -77,7 +79,7 @@
     .touch { display: block; }
   }
   body:not(.two) .two-only, .two .one-only, body:not(.versus) .versus-only, .versus .team-only,
-  body:not(.online) .online-only, .online .best, .online aside dl { display: none; }
+  body:not(.framed) .framed-only, .framed .best, .framed aside dl { display: none; }
   #overlay:not([data-section="modes"]) .scan { display: none; }
   @media (max-height: 640px) { .scan { display: none; } }
   .player { font-size: 18px; color: #e8ebf2; margin: 0; }
@@ -123,7 +125,7 @@
     .hold canvas, .next canvas { width: 72px; }
     .two .hold canvas, .two .next canvas, .two .nextLeft canvas { width: 52px; }
     .field { grid-area: field; justify-self: center; }
-    .online main {
+    .framed main {
       width: 100%; max-width: 440px;
       grid-template: "buttons buttons buttons buttons buttons" auto
         "hold score level lines next" auto "field field field field rival" auto / 72px 1fr auto auto 84px;
@@ -131,7 +133,7 @@
     .rival { grid-area: rival; }
     #rival { width: 84px; }
     #board { height: min(100vh - 204px, (100vw - 20px) * var(--tall)); height: min(100svh - 204px, (100vw - 20px) * var(--tall)); }
-    .online #board { height: min(100vh - 204px, (100vw - 120px) * 2); height: min(100svh - 204px, (100vw - 120px) * 2); }
+    .framed #board { height: min(100vh - 204px, (100vw - 120px) * 2); height: min(100svh - 204px, (100vw - 120px) * 2); }
     .buttons { grid-area: buttons; }
   }
 
@@ -142,12 +144,12 @@
     aside { gap: 6px; }
     .buttons { order: -1; }
     .hold canvas, .next canvas, .nextLeft canvas { width: 72px; }
-    .online .next canvas { width: 60px; }
+    .framed .next canvas { width: 60px; }
     .rival { display: grid; grid-template: "name score" auto "board board" auto / auto 1fr; gap: 0 8px; align-items: baseline; }
     #rival { width: 50px; grid-area: board; }
     #rivalScore { margin: 0; grid-area: score; }
     #title { font-size: 26px; }
-    #modes { flex-direction: row; max-width: 460px; }
+    #modes, #levels { flex-direction: row; max-width: 460px; }
     #scores { flex-direction: row; }
     #scoreList { width: 400px; columns: 2; column-gap: 36px; }
     #overlay { gap: 8px; }
@@ -176,13 +178,20 @@
     <canvas id="board" width="720" height="1440" aria-label="Playing field"></canvas>
     <div id="overlay" data-section="modes">
       <div id="title">Falling Blocks</div>
-      <div id="message">Press 1, 2, 3 or 4 to start</div>
+      <div id="message">Press a number from 1 to 5</div>
       <div class="row column" id="modes">
         <button id="play">1 player</button>
         <button id="play2">2 players, one board</button>
         <button id="play3">2 players, two boards</button>
         <button id="play4">2 players, two devices</button>
+        <button id="play5">Against the computer</button>
         <button id="showScores" class="quiet" hidden>Top 10</button>
+      </div>
+      <div class="row column" id="levels" hidden>
+        <button id="easy">Easy</button>
+        <button id="medium">Medium</button>
+        <button id="hard">Hard</button>
+        <button id="closeLevels" class="back">Back</button>
       </div>
       <form class="row column" id="submit" hidden>
         <label for="nameInput">Your nickname, for everyone to see</label>
@@ -215,6 +224,7 @@
       </div>
       <div class="row" id="rematch" hidden>
         <button id="again">Play again</button>
+        <button id="otherLevel" class="quiet" hidden>Other level</button>
         <button id="leaveOnline" class="quiet">Leave</button>
       </div>
       <div class="row" id="pauseButtons" hidden>
@@ -234,7 +244,7 @@
     <div class="next"><h2>Next</h2><canvas id="next" width="120" height="240"></canvas></div>
     <div class="score2 versus-only"><h2>Score</h2><div class="value" id="score2">0</div></div>
     <div class="lines2 versus-only"><h2>Lines</h2><div class="value" id="lines2">0</div></div>
-    <div class="rival online-only"><h2 id="rivalName">Other player</h2><canvas id="rival" width="260" height="520"></canvas><div class="value" id="rivalScore">0</div></div>
+    <div class="rival framed-only"><h2 id="rivalName">Other player</h2><canvas id="rival" width="260" height="520"></canvas><div class="value" id="rivalScore">0</div></div>
     <dl class="keys two-only">
       <dt>Move</dt><dd>A D &nbsp;or&nbsp; ← →</dd>
       <dt>Rotate</dt><dd>W &nbsp;or&nbsp; ↑</dd>
@@ -270,6 +280,7 @@
 <script src="music.js"></script>
 <script src="net.js"></script>
 <script src="scores.js"></script>
+<script src="bot.js"></script>
 <script src="ui.js"></script>
 </body>
 </html>

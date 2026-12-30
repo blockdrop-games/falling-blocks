@@ -2,8 +2,9 @@
 
 A falling-block puzzle game that runs in the browser. There is nothing to install or build.
 
-**Play:** double-click `index.html`, then choose one of the four games:
-one player, two players on one board, two players on two boards, or two players on two devices.
+**Play:** double-click `index.html`, then choose one of the five games:
+one player, two players on one board, two players on two boards, two players on two devices, or
+against the computer.
 
 ## One player
 
@@ -44,6 +45,20 @@ The keys are the same in both games:
 
 P or Esc pauses and M turns the sound on or off. R restarts, but only while paused or after the game.
 
+## Against the computer
+
+Your board is the large one; the computer's is in the small frame. The rules are those of the game
+with two boards, with the one-player keys. There are three levels:
+
+| Level | How it plays |
+| --- | --- |
+| Easy | slow, and often picks a poor place |
+| Medium | faster, with a few mistakes |
+| Hard | about two blocks a second, always its best move |
+
+The computer uses the same moves as a person and gets the same blocks. It does not look at the next
+block and never uses Hold. Speed and mistakes are set in `LEVELS` in `bot.js`.
+
 ## Two devices
 
 Each player uses their own phone, tablet or computer and sees the other board in a small frame.
@@ -75,10 +90,11 @@ The level goes up every 10 lines and the pieces fall faster. The browser remembe
 ## Files
 
 - `engine.js`: the rules (pieces, rotation, scoring, levels)
+- `bot.js`: the computer opponent
 - `net.js`: the connection between two devices and the messages they send
 - `scores.js`, `firestore.rules`: the worldwide top 10 and its database rules
 - `lib/`: PeerJS 1.5.5 and qrcode-generator 2.0.4, both under the MIT license, loaded only for two devices
 - `ui.js`: drawing, keyboard, touch and game loop
 - `music.js`: the sound effects and the music, the folk song "Korobeiniki", synthesized in the browser (no audio files)
 - `qr.svg`: QR code of the public address, shown on computers so a phone can open the game
-- `engine.test.js`, `music.test.js`, `net.test.js`, `scores.test.js`: tests, run with `node --test` (Node 18 or later)
+- `engine.test.js`, `bot.test.js`, `music.test.js`, `net.test.js`, `scores.test.js`: tests, run with `node --test` (Node 18 or later)

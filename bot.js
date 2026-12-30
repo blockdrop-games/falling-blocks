@@ -1,0 +1,196 @@
+// The computer opponent. It presses the same buttons as a person: one move at a time, no peeking
+// at the pieces to come. Its way to judge a board won the search in the tetris-ai project.
+(function (root) {
+  'use strict';
+  const { ROWS, HIDDEN } = typeof module !== 'undefined' ? require('./engine.js') : root.Blocks;
+
+  // think: ms before the first move of a piece. step: ms between moves. fall: ms per row when
+  // lowering a piece. slips: how far its judgement can be off; 0 is its best play.
+  const LEVELS = {
+    easy: { think: 900, step: 300, fall: 90, slips: 32 },
+    medium: { think: 550, step: 170, fall: 60, slips: 14 },
+    hard: { think: 180, step: 70, fall: 40, slips: 0 },
+  };
+
+  const BITS = Array.from({ length: 1024 }, (_, v) => v.toString(2).split('1').length - 1);
+  const ATTACK = [0, 0, 1, 2, 4];
+
+  // How good a board is after a piece has landed. rows: bits per row, top first, full rows removed.
+  // The weights were tuned in many thousands of games, so they only make sense together.
+  function judge({ rows, cleared, ownCells, landingHeight }) {
+    const height = Array(10).fill(0);
+    const run = Array(10).fill(0);
+    let top = ROWS, holeRow = -1, cover = 0; // the topmost row with holes, and those holes
+    let rowChanges = 0, colChanges = 0, holes = 0, wells = 0, holeDepth = 0, rowsWithHoles = 0;
+    let oneMissing = 0, side = 0, sideRows = 0;
+    let above = 0, prev = 0;
+    for (let r = 0; r < ROWS; r++) {
+      const v = rows[r];
+      if (!v && !above) continue;
+      if (top === ROWS) top = r;
+      const hole = above & ~v;
+      if (hole) {
+        holes += BITS[hole];
+        rowsWithHoles++;
+        if (holeRow < 0) { holeRow = r; cover = hole; }
+        // Holes a piece can still slide into from an open cell beside them.
+        const open = ~(above | v) & 1023;
+        let reach = hole & ((open << 1) | (open >> 1));
+        reach |= hole & ((reach << 1) | (reach >> 1));
+        if (reach) { side += BITS[reach]; sideRows++; }
+      } else if (BITS[v] === 9) oneMissing++;
+      colChanges += BITS[v ^ prev];
+      const walled = (v << 1) | 1 | 2048;
+      for (let x = 0; x < 10; x++) {
+        const on = v >> x & 1;
+        if (on !== (walled >> x & 1)) rowChanges++;
+        if (!on && walled >> x & 1 && walled >> (x + 2) & 1) wells += ++run[x];
+        else run[x] = 0;
+        if (!on) continue;
+        if (!height[x]) height[x] = ROWS - r;
+        if (r + 1 < ROWS && !(rows[r + 1] >> x & 1)) {
+          for (let k = r; k >= 0 && rows[k] >> x & 1; k--) holeDepth++;
+        }
+      }
+      if (!(v >> 9 & 1)) rowChanges++;
+      above |= v;
+      prev = v;
+    }
+    colChanges += BITS[prev ^ 1023];
+
+    let bumps = 0, smallBumps = 0;
+    for (let x = 1; x < 10; x++) {
+      const d = Math.abs(height[x] - height[x - 1]);
+      bumps += d;
+      smallBumps += Math.min(4, d);
+    }
+    let onHole = 0, besideHole = 0; // cells above the topmost holes, and next to those
+    for (let r = top; r < holeRow; r++) {
+      onHole += BITS[rows[r] & cover];
+      besideHole += BITS[rows[r] & ~cover];
+    }
+    const depth = holeRow < 0 ? 0 : holeRow - top;
+    return -2.463 * landingHeight - 0.336 * cleared * ownCells - 1.198 * rowChanges - 5.482 * colChanges
+      - 2.153 * holes - 1.616 * wells - 0.329 * holeDepth - 5.962 * rowsWithHoles
+      + 2.74 * (ROWS - top) - 0.474 * bumps + 4.009 * ATTACK[cleared] - (cleared && cleared < 4 ? 2.34 : 0)
+      - 3.685 * onHole - 0.306 * depth / 2 - (holeRow < 0 ? 0.57 : 0) - 0.056 * smallBumps / 3
+      + 2.05 * besideHole / 5 - 0.26 * oneMissing - 0.34 * side + 0.982 * sideRows;
+  }
+
+  const MOVES = {
+    left: (p) => p.move(-1),
+    right: (p) => p.move(1),
+    turn: (p) => p.rotate(1),
+    back: (p) => p.rotate(-1),
+    down: (p) => p.canFall() && (p.stepDown(), true),
+  };
+  const spot = (piece) => (piece.y * 4 + piece.rot) * 32 + piece.x + 8;
+
+  // Every place where the player's piece can come to rest, with the moves that lead there.
+  // Tries the real moves on a copy, so the rules live only in engine.js.
+  function places(player) {
+    const { board, cols } = player.game;
+    const copy = Object.create(Object.getPrototypeOf(player));
+    copy.game = { board, cols, over: false, players: [] };
+    copy.lockTimer = 0;
+    const seen = new Set([spot(player.piece)]);
+    const todo = [{ piece: { ...player.piece }, before: null, move: null }];
+    const found = new Map();
+    for (const at of todo) { // grows while it runs
+      copy.piece = at.piece;
+      if (copy.grounded()) {
+        const { m, x, y } = at.piece;
+        const cells = m.flatMap((row, dy) => row.flatMap((on, dx) => (on ? [(y + dy) * cols + x + dx] : [])));
+        const key = cells.join();
+        if (!found.has(key)) found.set(key, { key, cells, at });
+      }
+      for (const move of Object.keys(MOVES)) { // down comes last, so pieces are moved first and then dropped
+        copy.piece = { ...at.piece };
+        if (!MOVES[move](copy) || seen.has(spot(copy.piece))) continue;
+        seen.add(spot(copy.piece));
+        todo.push({ piece: copy.piece, before: at, move });
+      }
+    }
+    return [...found.values()];
+  }
+
+  // The moves to a place, each with the spot where it starts.
+  function route(place) {
+    const steps = [];
+    for (let at = place.at; at.before; at = at.before) steps.unshift({ from: spot(at.before.piece), move: at.move });
+    return steps;
+  }
+
+  // The board after landing there. Null if that would end the game.
+  function landed(game, cells) {
+    const ys = cells.map((c) => Math.floor(c / game.cols));
+    const low = Math.max(...ys);
+    if (low < HIDDEN) return null;
+    const rows = game.board.map((row) => row.reduce((v, c, x) => (c ? v | 1 << x : v), 0));
+    cells.forEach((c, i) => { rows[ys[i]] |= 1 << (c % game.cols); });
+    const kept = rows.filter((v) => v !== 1023);
+    const cleared = ROWS - kept.length;
+    return {
+      rows: [...Array(cleared).fill(0), ...kept],
+      cleared,
+      ownCells: ys.filter((y) => rows[y] === 1023).length,
+      landingHeight: ROWS - 1 - low + (low - Math.min(...ys)) / 2,
+    };
+  }
+
+  class Bot {
+    constructor(game, level, random = Math.random) {
+      this.game = game;
+      this.player = game.players[0];
+      this.level = LEVELS[level];
+      this.random = random;
+      this.piece = null; // the one it is steering
+      this.wait = 0;
+    }
+
+    choose(options) {
+      let best = null, bestValue = -Infinity;
+      for (const place of options) {
+        const after = landed(this.game, place.cells);
+        const value = after ? judge(after) + this.level.slips * (this.random() + this.random() - 1) : -1e9;
+        if (value > bestValue) { best = place; bestValue = value; }
+      }
+      return best;
+    }
+
+    // Keeps the chosen place if the piece can still get there. It falls meanwhile, so it may not.
+    plan() {
+      const options = places(this.player);
+      const place = options.find((p) => p.key === this.target) || this.choose(options);
+      this.target = place.key;
+      this.steps = route(place);
+    }
+
+    act() {
+      const { player } = this;
+      if (this.steps.length && this.steps[0].from !== spot(player.piece)) this.plan();
+      if (this.steps.every((s) => s.move === 'down')) { player.hardDrop(); return; }
+      const { move } = this.steps.shift();
+      MOVES[move](player);
+      const next = this.steps[0];
+      this.wait += next && next.move === 'down' ? this.level.fall : this.level.step;
+    }
+
+    update(ms) {
+      if (this.game.over) return;
+      this.wait -= ms;
+      if (this.piece !== this.player.piece) {
+        this.piece = this.player.piece;
+        this.wait = this.level.think;
+        this.target = null;
+        this.plan();
+        return;
+      }
+      while (this.wait <= 0 && !this.game.over && this.piece === this.player.piece) this.act();
+    }
+  }
+
+  const api = { Bot, LEVELS, judge, places, landed };
+  if (typeof module !== 'undefined') module.exports = api;
+  else root.Computer = api;
+})(this);
