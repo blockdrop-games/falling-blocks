@@ -48,16 +48,17 @@ P or Esc pauses and M turns the sound on or off. R restarts, but only while paus
 ## Against the computer
 
 Your board is the large one; the computer's is in the small frame. The rules are those of the game
-with two boards, with the one-player keys. There are three levels:
+with two boards, with the one-player keys. There are four levels:
 
 | Level | How it plays |
 | --- | --- |
 | Easy | slow, and often picks a poor place |
 | Medium | faster, with a few mistakes |
 | Hard | about two blocks a second, always its best move |
+| Expert | a little faster, also plans with the next blocks and uses Hold |
 
-The computer uses the same moves as a person and gets the same blocks. It does not look at the next
-block and never uses Hold. Speed and mistakes are set in `LEVELS` in `bot.js`.
+The computer uses the same moves as a person and gets the same blocks. Below Expert it does not look
+at the next block and never uses Hold. Speed and mistakes are set in `LEVELS` in `bot.js`.
 
 ## Two devices
 

@@ -1,15 +1,17 @@
-// The computer opponent. It presses the same buttons as a person: one move at a time, no peeking
-// at the pieces to come. Its way to judge a board won the search in the tetris-ai project.
+// The computer opponent. It presses the same buttons as a person, one move at a time. Only the
+// expert level looks at the next pieces, which a person sees too, and uses Hold. Its way to judge a board won the search in the tetris-ai project.
 (function (root) {
   'use strict';
   const { ROWS, HIDDEN } = typeof module !== 'undefined' ? require('./engine.js') : root.Blocks;
 
   // think: ms before the first move of a piece. step: ms between moves. fall: ms per row when
   // lowering a piece. slips: how far its judgement can be off; 0 is its best play.
+  // ahead: how many places it also tries the following piece on; 0 looks at the current piece only.
   const LEVELS = {
     easy: { think: 900, step: 300, fall: 90, slips: 32 },
     medium: { think: 550, step: 170, fall: 60, slips: 14 },
     hard: { think: 180, step: 70, fall: 40, slips: 0 },
+    expert: { think: 120, step: 60, fall: 40, slips: 0, ahead: 4 },
   };
 
   const BITS = Array.from({ length: 1024 }, (_, v) => v.toString(2).split('1').length - 1);
@@ -17,7 +19,13 @@
 
   // How good a board is after a piece has landed. rows: bits per row, top first, full rows removed.
   // The weights were tuned in many thousands of games, so they only make sense together.
-  function judge({ rows, cleared, ownCells, landingHeight }) {
+  const judge = (after) => judgeMove(after) + judgeRows(after.rows);
+
+  // The part that belongs to the move itself, not to the board it leaves.
+  const judgeMove = ({ cleared, ownCells, landingHeight }) => -2.463 * landingHeight - 0.336 * cleared * ownCells
+    + 4.009 * ATTACK[cleared] - (cleared && cleared < 4 ? 2.34 : 0);
+
+  function judgeRows(rows) {
     const height = Array(10).fill(0);
     const run = Array(10).fill(0);
     let top = ROWS, holeRow = -1, cover = 0; // the topmost row with holes, and those holes
@@ -70,9 +78,9 @@
       besideHole += BITS[rows[r] & ~cover];
     }
     const depth = holeRow < 0 ? 0 : holeRow - top;
-    return -2.463 * landingHeight - 0.336 * cleared * ownCells - 1.198 * rowChanges - 5.482 * colChanges
+    return -1.198 * rowChanges - 5.482 * colChanges
       - 2.153 * holes - 1.616 * wells - 0.329 * holeDepth - 5.962 * rowsWithHoles
-      + 2.74 * (ROWS - top) - 0.474 * bumps + 4.009 * ATTACK[cleared] - (cleared && cleared < 4 ? 2.34 : 0)
+      + 2.74 * (ROWS - top) - 0.474 * bumps
       - 3.685 * onHole - 0.306 * depth / 2 - (holeRow < 0 ? 0.57 : 0) - 0.056 * smallBumps / 3
       + 2.05 * besideHole / 5 - 0.26 * oneMissing - 0.34 * side + 0.982 * sideRows;
   }
@@ -138,6 +146,58 @@
     };
   }
 
+  // The same player with another piece on another board, or null if the piece has no room there.
+  function imagine(player, board, type) {
+    const other = Object.create(Object.getPrototypeOf(player));
+    other.game = { board, cols: player.game.cols, playerCount: 1, over: false, players: [] };
+    other.index = 0;
+    other.queue = Array(7).fill(type); // full, so that it draws nothing
+    other.spawn(type);
+    return other.game.over ? null : other;
+  }
+
+  const LOST = -1e9;
+
+  // Thinks ahead: this piece or the one from Hold, and then the best use of the piece after it.
+  // Pauses (yields) after every look at a board, so that slow devices can spread the work.
+  function* lookAhead(player, count) {
+    const { game, piece, hold, queue } = player;
+    const starts = [{ from: player, swap: false, then: [queue[0], hold || queue[1]] }];
+    if (player.canHold) {
+      const type = hold || queue[0];
+      const from = type === piece.type ? null : imagine(player, game.board, type);
+      if (from) starts.push({ from, swap: true, then: [hold ? queue[0] : queue[1], piece.type] });
+    }
+    const options = [];
+    for (const { from, swap, then } of starts) {
+      for (const place of places(from)) {
+        const after = landed(game, place.cells);
+        options.push({ key: place.key, swap, then, after, value: after ? judge(after) : LOST });
+      }
+      yield;
+    }
+    options.sort((a, b) => b.value - a.value);
+    let best = options[0], bestValue = -Infinity;
+    for (const option of options.slice(0, count)) {
+      if (!option.after) break;
+      const board = option.after.rows.map((v) => Array.from({ length: game.cols }, (_, x) => Boolean(v >> x & 1)));
+      let value = LOST;
+      for (const type of new Set(option.then)) {
+        const next = imagine(player, board, type);
+        if (next) {
+          for (const place of places(next)) {
+            const after = landed(next.game, place.cells);
+            if (after) value = Math.max(value, judge(after));
+          }
+        }
+        yield;
+      }
+      value += judgeMove(option.after);
+      if (value > bestValue) { best = option; bestValue = value; }
+    }
+    return best;
+  }
+
   class Bot {
     constructor(game, level, random = Math.random) {
       this.game = game;
@@ -145,6 +205,7 @@
       this.level = LEVELS[level];
       this.random = random;
       this.piece = null; // the one it is steering
+      this.thought = null; // looking ahead, not finished yet
       this.wait = 0;
     }
 
@@ -166,6 +227,18 @@
       this.steps = route(place);
     }
 
+    decide({ key, swap }) {
+      this.thought = null;
+      if (swap) {
+        this.player.holdPiece();
+        this.piece = this.player.piece;
+        this.wait += this.level.step;
+        if (this.game.over) return;
+      }
+      this.target = key;
+      this.plan();
+    }
+
     act() {
       const { player } = this;
       if (this.steps.length && this.steps[0].from !== spot(player.piece)) this.plan();
@@ -183,14 +256,20 @@
         this.piece = this.player.piece;
         this.wait = this.level.think;
         this.target = null;
-        this.plan();
+        if (this.level.ahead) this.thought = lookAhead(this.player, this.level.ahead);
+        else this.plan();
         return;
       }
+      for (let i = 0; i < 2 && this.thought; i++) {
+        const { done, value } = this.thought.next();
+        if (done) this.decide(value);
+      }
+      if (this.thought) { this.wait = Math.max(this.wait, 0); return; }
       while (this.wait <= 0 && !this.game.over && this.piece === this.player.piece) this.act();
     }
   }
 
-  const api = { Bot, LEVELS, judge, places, landed };
+  const api = { Bot, LEVELS, judge, places, landed, lookAhead };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Computer = api;
 })(this);

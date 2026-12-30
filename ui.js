@@ -316,7 +316,7 @@
 
   function chooseLevel() {
     for (const name of Object.keys(Computer.LEVELS)) $(name).classList.toggle('quiet', name !== level);
-    show('Computer', TOUCH ? 'How good should it be?' : 'Press 1, 2 or 3', 'levels');
+    show('Computer', TOUCH ? 'How good should it be?' : 'Press 1, 2, 3 or 4', 'levels');
   }
 
   function startLevel(name) {
@@ -627,8 +627,8 @@
     Numpad2: number('team', 'medium'),
     Digit3: number('versus', 'hard'),
     Numpad3: number('versus', 'hard'),
-    Digit4: number('online'),
-    Numpad4: number('online'),
+    Digit4: number('online', 'expert'),
+    Numpad4: number('online', 'expert'),
     Digit5: number('computer'),
     Numpad5: number('computer'),
     KeyM: () => setMuted(!music.muted),

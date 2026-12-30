@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { Bot, LEVELS, places, landed, judge } = require('./bot.js');
+const { Bot, LEVELS, places, landed, judge, lookAhead } = require('./bot.js');
 const { Game, ROWS } = require('./engine.js');
 
 // Numbers that look random but are the same in every run.
@@ -81,6 +81,45 @@ test('a person has time to think: the first move comes after a pause', () => {
     for (let t = 0; t <= think - 16; t += 16) bot.update(16);
     assert.strictEqual(JSON.stringify(game.players[0].piece), start, level);
   }
+});
+
+function think(player, count) {
+  const thought = lookAhead(player, count);
+  for (;;) { const { done, value } = thought.next(); if (done) return value; }
+}
+
+test('expert takes the piece from Hold when that one clears four lines', () => {
+  const game = new Game();
+  fill(game, Array(4).fill('XXXXXXXXX.'));
+  const [player] = game.players;
+  player.hold = 'I';
+  player.spawn('S');
+  assert.strictEqual(think(player, 4).swap, true);
+  player.canHold = false; // used already for this piece
+  assert.strictEqual(think(player, 4).swap, false);
+});
+
+test('expert looks only at the pieces a person sees, and changes nothing while thinking', () => {
+  const game = new Game({ random: numbers(21) });
+  fill(game, ['XX..XXXXXX', 'XXX.XXXXXX']);
+  const [player] = game.players;
+  const picture = () => JSON.stringify([game.board, player.piece, player.queue, player.bag, player.hold, player.canHold, game.score, game.over]);
+  const before = picture();
+  const first = think(player, 4);
+  assert.strictEqual(picture(), before);
+  player.queue.splice(3, 3, 'I', 'I', 'I'); // beyond the three on the screen
+  const second = think(player, 4);
+  assert.deepStrictEqual([second.key, second.swap], [first.key, first.swap]);
+});
+
+test('expert really uses Hold and lives on in a normal game', () => {
+  const game = new Game({ random: numbers(4) });
+  let holds = 0;
+  const [player] = game.players;
+  const { holdPiece } = player;
+  player.holdPiece = function () { holds++; return holdPiece.call(this); };
+  play(game, new Bot(game, 'expert'), 60000);
+  assert.ok(!game.over && game.lines > 30 && holds > 10, `${game.lines} lines, ${holds} holds`);
 });
 
 test('hard beats easy', () => {
