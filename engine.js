@@ -219,8 +219,10 @@
 
   // The field and the score, shared by one or two players.
   class Game {
-    constructor({ players = 1, random = Math.random } = {}) {
+    // steady: the level stays at 1, so the pieces never fall faster.
+    constructor({ players = 1, random = Math.random, steady = false } = {}) {
       this.random = random;
+      this.steady = steady;
       this.playerCount = players;
       this.cols = players > 1 ? TEAM_COLS : COLS;
       this.board = Array.from({ length: ROWS }, () => Array(this.cols).fill(null));
@@ -235,7 +237,7 @@
     }
 
     get level() {
-      return Math.floor(this.lines / 10) + 1;
+      return this.steady ? 1 : Math.floor(this.lines / 10) + 1;
     }
 
     // ms per row: 1000 at level 1, faster with every level

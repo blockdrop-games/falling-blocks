@@ -82,7 +82,15 @@
   body:not(.two) .two-only, .two .one-only, body:not(.versus) .versus-only, .versus .team-only,
   body:not(.framed) .framed-only, body:not(.tips) .tips-only, .tips .best, .framed .best, .framed aside dl { display: none; }
   #overlay:not([data-section="modes"]) .scan { display: none; }
-  @media (max-height: 640px) { .scan { display: none; } }
+  @media (max-height: 720px) { .scan { display: none; } }
+  /* Low window on a computer: less space, and each key and its meaning on one line. */
+  @media (max-height: 760px) and (pointer: fine) {
+    aside { gap: 10px; }
+    .value { font-size: 20px; }
+    .keys { display: grid; grid-template-columns: auto 1fr; gap: 3px 8px; font-size: 13px; }
+    .keys div { display: contents; }
+    .keys dd { margin: 0; }
+  }
   .player { font-size: 18px; color: #e8ebf2; margin: 0; }
   dl { margin: 0; font-size: 14px; }
   dt { font-weight: 600; }
@@ -198,6 +206,7 @@
         <button id="play5">Against the computer</button>
         <button id="play6">1 player with tips</button>
         <button id="watch" class="quiet">Watch the computer play</button>
+        <button id="steady" class="quiet">Level: goes up (hard)</button>
         <button id="showScores" class="quiet" hidden>Top 10</button>
       </div>
       <div class="row column" id="levels" hidden>

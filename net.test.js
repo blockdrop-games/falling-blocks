@@ -121,7 +121,7 @@ test('two devices connect, talk and part', async () => {
   b.send({ type: 'attack', rows: 2 });
   b.send({ type: 'nonsense' });
   assert.deepEqual(a.log, ['open host', { type: 'attack', rows: 2 }]);
-  assert.deepEqual(b.log, ['open guest', { type: 'start', seed: 7 }]);
+  assert.deepEqual(b.log, ['open guest', { type: 'start', seed: 7, steady: false }]);
   b.leave();
   assert.equal(a.log.at(-1), 'closed left');
   assert.equal(b.log.at(-1).type, 'start', 'the one who leaves gets no message about it');
@@ -170,4 +170,9 @@ test('silence ends the game, but later while paused, and not after this device s
   a.ping();
   assert.equal(a.log.at(-1), 'closed lost');
   b.stop();
+});
+
+test('the start message tells whether the level stays the same', () => {
+  const read = (steady) => readMessage({ type: 'start', seed: 1, steady }, 220).steady;
+  assert.deepEqual([read(true), read(false), read(undefined), read('yes')], [true, false, false, false]);
 });

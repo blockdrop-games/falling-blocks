@@ -65,7 +65,7 @@
         return rows ? { type: 'attack', rows } : null;
       }
       case 'start':
-        return Number.isFinite(data.seed) ? { type: 'start', seed: data.seed >>> 0 } : null;
+        return Number.isFinite(data.seed) ? { type: 'start', seed: data.seed >>> 0, steady: data.steady === true } : null;
       case 'over': case 'again': case 'pause': case 'resume': case 'ping': case 'bye':
         return { type: data.type };
       default:

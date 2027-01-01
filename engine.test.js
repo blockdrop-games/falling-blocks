@@ -312,3 +312,13 @@ test('incoming rows do not change the order of the pieces', () => {
   };
   assert.equal(play(0), play(2));
 });
+
+test('the level goes up every 10 lines, or stays at 1 in a steady game', () => {
+  const normal = new Game();
+  const steady = new Game({ steady: true });
+  for (const game of [normal, steady]) game.lines = 95;
+  assert.equal(normal.level, 10);
+  assert.equal(steady.level, 1);
+  assert.equal(steady.gravity, 1000);
+  assert.ok(normal.gravity < 300);
+});

@@ -99,7 +99,10 @@ for a hard drop, tap the Hold box to hold. Pause and Sound have buttons.
 
 Clearing two or more lines at once sets off fireworks, unless the device is set to reduce motion.
 
-The level goes up every 10 lines and the pieces fall faster. The browser remembers the best score.
+The level goes up every 10 lines and the pieces fall faster. The last button on the start screen, or
+L, changes that to "Level: stays at 1": then every game stays at level 1, for the computer too.
+With two devices, the one that opens the game decides. The browser remembers the choice and the best
+score, which is a separate one for each of the two.
 
 ## Files
 
